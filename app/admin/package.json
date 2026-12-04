@@ -11,10 +11,10 @@
   },
   "devDependencies": {
     "@nuxtjs/tailwindcss": "^6.14.0",
-    "baseline-browser-mapping": "^2.11.34",
-    "nuxt": "^4.6.3"
+    "baseline-browser-mapping": "^2.11.41",
+    "nuxt": "^4.7.1"
   },
   "dependencies": {
-    "mysql2": "^3.24.6"
+    "mysql2": "^3.26.1"
   }
 }
