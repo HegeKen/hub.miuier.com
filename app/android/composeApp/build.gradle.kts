@@ -87,9 +87,9 @@ kotlin {
     sourceSets {
         // Android 与桌面端都是 JVM，小米 OTA 接口要用的 javax.crypto 只写一份放这里，
         // 两边各自 dependsOn，避免同一段 AES 代码抄两遍。
-        val jvmCommonMain by creating { dependsOn(commonMain.get()) }
+        val jvmCommonMain = create("jvmCommonMain") { dependsOn(commonMain.get()) }
         androidMain.get().dependsOn(jvmCommonMain)
-        val desktopMain by getting
+        val desktopMain = getByName("desktopMain")
         desktopMain.dependsOn(jvmCommonMain)
 
         commonMain.dependencies {

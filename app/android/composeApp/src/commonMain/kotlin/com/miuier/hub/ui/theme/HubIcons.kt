@@ -6,16 +6,16 @@ import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Copy
-import top.yukonga.miuix.kmp.icon.symbol.Device
+import top.yukonga.miuix.kmp.icon.symbol.Desktop
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.FoldingScreenMyDevice
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.Install
 import top.yukonga.miuix.kmp.icon.symbol.Link
-import top.yukonga.miuix.kmp.icon.symbol.MyDevice
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.PadDevice
+import top.yukonga.miuix.kmp.icon.symbol.PhoneBackupRestore
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Update
@@ -34,15 +34,18 @@ object HubIcons {
     val ChevronForward: ImageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(SymbolWeights.Demibold)
     val Close: ImageVector = MiuixIcons.Symbol.Close1.toImageVector(SymbolWeights.Demibold)
     val Copy: ImageVector = MiuixIcons.Symbol.Copy.toImageVector(SymbolWeights.Demibold)
-    val Device: ImageVector = MiuixIcons.Symbol.Device.toImageVector(SymbolWeights.Demibold)
+    // 底栏图标统一用浅色线框风格；MIUIX 中 Device / HomeScreen 为实心，
+    // 这里用语义相近的 GridView / Desktop 保持与 Folder / Update / Settings 一致。
+    val Device: ImageVector = MiuixIcons.Symbol.GridView.toImageVector(SymbolWeights.Demibold)
     val Download: ImageVector = MiuixIcons.Symbol.Download.toImageVector(SymbolWeights.Demibold)
     val Folder: ImageVector = MiuixIcons.Symbol.Folder.toImageVector(SymbolWeights.Demibold)
     val FoldingScreenMyDevice: ImageVector =
         MiuixIcons.Symbol.FoldingScreenMyDevice.toImageVector(SymbolWeights.Demibold)
-    val HomeScreen: ImageVector = MiuixIcons.Symbol.HomeScreen.toImageVector(SymbolWeights.Demibold)
+    val HomeScreen: ImageVector = MiuixIcons.Symbol.Desktop.toImageVector(SymbolWeights.Demibold)
     val Install: ImageVector = MiuixIcons.Symbol.Install.toImageVector(SymbolWeights.Demibold)
     val Link: ImageVector = MiuixIcons.Symbol.Link.toImageVector(SymbolWeights.Demibold)
-    val MyDevice: ImageVector = MiuixIcons.Symbol.MyDevice.toImageVector(SymbolWeights.Demibold)
+    val MyDevice: ImageVector =
+        MiuixIcons.Symbol.PhoneBackupRestore.toImageVector(SymbolWeights.Demibold)
     val Ok: ImageVector = MiuixIcons.Symbol.Ok.toImageVector(SymbolWeights.Demibold)
     val PadDevice: ImageVector = MiuixIcons.Symbol.PadDevice.toImageVector(SymbolWeights.Demibold)
     val Search: ImageVector = MiuixIcons.Symbol.Search.toImageVector(SymbolWeights.Demibold)

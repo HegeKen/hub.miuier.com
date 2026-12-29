@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.miuier.hub.HubAppState
@@ -1094,6 +1095,7 @@ private fun XmsDeviceLinkRow(
                     style = MiuixTheme.textStyles.body2,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 if (isLatest) {
                     Spacer(Modifier.width(4.dp))
@@ -1104,16 +1106,24 @@ private fun XmsDeviceLinkRow(
                 text = code,
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         if (romVersions.isNotEmpty()) {
-            Column(horizontalAlignment = Alignment.End) {
+            // 右侧版本列表可能很长，必须限制在剩余的一半宽度内测量；
+            // 否则会先占满整行，把左侧机型名挤成逐字竖排。
+            Column(
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                horizontalAlignment = Alignment.End,
+            ) {
                 Text(
                     text = romVersions.joinToString(" / "),
                     style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
                 )
                 Text(
                     text = trailing,

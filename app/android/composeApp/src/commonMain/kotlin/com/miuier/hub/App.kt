@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -145,6 +146,8 @@ fun App(
                     .background(MiuixTheme.colorScheme.surface),
             ) {
                 val useRail = maxWidth >= 600.dp
+                // Flip 外屏等超窄窗口：收窄底栏外边距，给图标留出足够宽度
+                val compactWidth = maxWidth < 360.dp
                 val railState = rememberGlassNavigationRailState(initialExpanded = true)
                 val railScreens = app.rootScreens
                 val railSelectedIndex = railScreens.indexOf(app.activeRoot).coerceAtLeast(0)
@@ -207,20 +210,23 @@ fun App(
                     },
                     bottomBar = {
                         if (!useRail) {
-                            // 「本机信息」是条件项：本机机型不在 hub 名单里时底栏就是原来的四项
-                            GlassNavigationBar(
-                                items = railScreens.map { screen ->
-                                    val (icon, label) = tabAppearance(screen, app)
-                                    // 只画图标：底栏最多五项，德语 / 俄语这类长文案在胶囊里会折成两行，
-                                    // 甚至把单词从中间断开；标签只作为无障碍描述。
-                                    GlassNavigationItem(icon = icon, contentDescription = label)
-                                },
-                                // 详情页不属于底栏任何一项，此时保持高亮在进入详情前的那个 tab
-                                selectedIndex = railSelectedIndex,
-                                onSelect = { index -> railScreens.getOrNull(index)?.let(app::selectRoot) },
-                                backdrop = backdrop,
-                                modifier = Modifier.padding(horizontal = 24.dp),
-                            )
+                            // 「本机信息」是条件项：本机机型不在 hub 名单里时底栏就是原来的四项。
+                            // 条件项异步插入后需要重建导航组件，否则 MIUIX 会复用旧索引的图标。
+                            key(railScreens) {
+                                GlassNavigationBar(
+                                    items = railScreens.map { screen ->
+                                        val (icon, label) = tabAppearance(screen, app)
+                                        // 只画图标：底栏最多五项，德语 / 俄语这类长文案在胶囊里会折成两行，
+                                        // 甚至把单词从中间断开；标签只作为无障碍描述。
+                                        GlassNavigationItem(icon = icon, contentDescription = label)
+                                    },
+                                    // 详情页不属于底栏任何一项，此时保持高亮在进入详情前的那个 tab
+                                    selectedIndex = railSelectedIndex,
+                                    onSelect = { index -> railScreens.getOrNull(index)?.let(app::selectRoot) },
+                                    backdrop = backdrop,
+                                    modifier = Modifier.padding(horizontal = if (compactWidth) 8.dp else 24.dp),
+                                )
+                            }
                         }
                     },
                     floatingActionButton = {
@@ -341,17 +347,19 @@ fun App(
                 }
 
                 if (useRail) {
-                    GlassNavigationRail(
-                        items = railScreens.map { screen ->
-                            val (icon, label) = tabAppearance(screen, app)
-                            GlassNavigationItem(icon = icon, label = label)
-                        },
-                        selectedIndex = railSelectedIndex,
-                        onSelect = { index -> railScreens.getOrNull(index)?.let(app::selectRoot) },
-                        backdrop = backdrop,
-                        state = railState,
-                        expandedWidth = GlassNavigationRailDefaults.ExpandedWidth,
-                    )
+                    key(railScreens) {
+                        GlassNavigationRail(
+                            items = railScreens.map { screen ->
+                                val (icon, label) = tabAppearance(screen, app)
+                                GlassNavigationItem(icon = icon, label = label)
+                            },
+                            selectedIndex = railSelectedIndex,
+                            onSelect = { index -> railScreens.getOrNull(index)?.let(app::selectRoot) },
+                            backdrop = backdrop,
+                            state = railState,
+                            expandedWidth = GlassNavigationRailDefaults.ExpandedWidth,
+                        )
+                    }
                 }
             }
         }

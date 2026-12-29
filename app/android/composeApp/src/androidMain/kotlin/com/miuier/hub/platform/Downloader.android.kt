@@ -51,7 +51,7 @@ private fun needsWritePermission(context: Context): Boolean =
 private fun enqueue(context: Context, request: DownloadRequest) {
     // 文件名可能带签名查询串（?t=...&s=...），入队前要去掉，否则会被当成文件名的一部分
     val fileName = request.url.substringAfterLast('/').substringBefore('?').ifBlank { "download.zip" }
-    runCatching {
+    try {
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         manager.enqueue(
             DownloadManager.Request(Uri.parse(request.url))
@@ -64,5 +64,7 @@ private fun enqueue(context: Context, request: DownloadRequest) {
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(true),
         )
+    } catch (_: Exception) {
+        // 系统下载器不可用时直接忽略，保持点击下载无副作用
     }
 }

@@ -4,9 +4,9 @@
      避免从白屏闪到深色界面。 -->
 <resources>
     <style name="Theme.MiRomsHub" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#FAFAFA</item>
-        <item name="android:navigationBarColor">#FAFAFA</item>
-        <item name="android:statusBarColor">#FAFAFA</item>
+        <item name="android:windowBackground">#F7F7F7</item>
+        <item name="android:navigationBarColor">#F7F7F7</item>
+        <item name="android:statusBarColor">#F7F7F7</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

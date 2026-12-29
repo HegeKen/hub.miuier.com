@@ -42,7 +42,9 @@ private fun detectDeviceType(marketName: String): String {
     val characteristics = systemProp("ro.build.characteristics").lowercase()
     val name = listOf(marketName, Build.MODEL.orEmpty()).joinToString(" ")
     return when {
-        characteristics.contains("foldable") ||
+        miuiDisplayFlag("isFlipDevice") ||
+            miuiDisplayFlag("isFoldDevice") ||
+            characteristics.contains("foldable") ||
             FOLD_NAME.containsMatchIn(name) ||
             name.contains("折叠") || name.contains("摺疊") -> LocalDevice.TYPE_FOLD
 
@@ -52,6 +54,15 @@ private fun detectDeviceType(marketName: String): String {
 
         else -> LocalDevice.TYPE_PHONE
     }
+}
+
+/** 小米 Flip / Fold 设备识别；接口仅在 Android U+ 部分机型提供，失败按 false 处理 */
+private fun miuiDisplayFlag(methodName: String): Boolean = try {
+    Class.forName("miui.util.MiuiMultiDisplayTypeInfo")
+        .getMethod(methodName)
+        .invoke(null) as? Boolean ?: false
+} catch (_: Throwable) {
+    false
 }
 
 /** 尽力而为地读一个系统属性；隐藏 API 在个别 ROM 上会抛，直接当空值处理 */

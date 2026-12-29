@@ -13,11 +13,13 @@ actual fun rememberUrlOpener(): (String) -> Unit {
         { url ->
             // 交给系统选择浏览器 / 下载器；用 ACTION_VIEW 而不是自己下载，
             // 5GB 的线刷包本来就该由下载管理器接管
-            runCatching {
+            try {
                 context.startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse(url))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
+            } catch (_: Exception) {
+                // 没有可用浏览器 / 下载器时直接忽略，保持点击无副作用
             }
         }
     }

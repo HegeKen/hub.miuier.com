@@ -2,6 +2,17 @@
 
 本文件由站点日志 `hub.android` 导出，记录 MiROMS HUB Android 客户端各版本的更新内容。
 
+## V1.0.1 · 2026-12-29
+
+- feat: 适配小米 Flip 竖折设备：支持内外屏连续性、增加 Flip/Fold 设备识别、超窄外屏底栏紧凑布局，系统区背景色与页面主体保持一致
+- feat: 按小米大屏适配规范补充 resizeableActivity 声明与 smallestScreenSize 配置变更处理
+- feat: 底部导航与侧栏图标统一为浅色线框风格，并修复「本机信息」条件 tab 加载后图标错位
+- fix: 修复深色模式下状态栏 / 导航栏图标反色异常，系统栏明暗随应用主题同步
+- fix: 修复宽屏玻璃侧栏右侧出现亮色异常带的问题
+- fix: 修复 XMS 机型详情页版本列过长时左侧机型文字被挤压竖排的问题
+- chore: 发布工作流按 ABI 拆分 APK Artifact，升级 GitHub Actions 依赖并清理构建警告
+- chore: 版本号提升至 1.0.1
+
 ## V1.0.0 · 2026-12-29
 
 - feat: Release 构建开启 R8 混淆压缩与资源收缩，按 ABI 拆分 APK，并支持正式签名环境变量
