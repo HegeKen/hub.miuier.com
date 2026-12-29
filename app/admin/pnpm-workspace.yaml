@@ -4,5 +4,6 @@ minimumReleaseAgeExclude:
   - baseline-browser-mapping@2.11.18
 overrides:
   glob@>=9.0.0 <=14.0.1: ^14.0.2
+  koa@<=3.3.0: ^3.3.1
   minimatch@<11.0.1: ^11.0.1
   tar@<8.0.2: ^8.0.2

@@ -50,7 +50,6 @@ import com.miuier.hub.platform.copyToClipboard
 import com.miuier.hub.platform.rememberDownloader
 import com.miuier.hub.ui.branchKindLabel
 import com.miuier.hub.ui.carrierLabel
-import com.miuier.hub.ui.components.ActionButton
 import com.miuier.hub.ui.components.Async
 import com.miuier.hub.ui.components.AsyncContent
 import com.miuier.hub.ui.components.DeviceThumbnail
@@ -61,15 +60,12 @@ import com.miuier.hub.ui.components.rememberAsync
 import com.miuier.hub.ui.i18n.UiText
 import com.miuier.hub.ui.i18n.fill
 import com.miuier.hub.ui.regionLabel
+import com.miuier.hub.ui.theme.HubIcons
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ChevronForward
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Download
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 机型详情：设备信息卡 + 每个分支一段可折叠的 ROM 列表 */
@@ -282,24 +278,41 @@ private fun BranchHeader(
                     )
                 }
                 Spacer(Modifier.height(10.dp))
-                // 把分支支持的运营商整份交下去：接口是按运营商发货的，
-                // 每个运营商各问一次，有几家就出来几条（含 n= 留空的通用包）
-                ActionButton(
-                    text = if (loading) l10n.strings.fetching else l10n.strings.getFastboot,
-                    onClick = {
-                        loading = true
-                        scope.launch {
-                            result = repo.fastboot(
-                                branchId = branch.id,
-                                branchTag = branch.tags.branchtag.ifBlank { branch.tags.btag },
-                                region = branch.region,
-                                carriers = branch.carrier,
-                            )
-                            loading = false
-                        }
-                    },
-                    enabled = !loading,
-                )
+                // 主操作收成玻璃图标按钮：完整文案交给 contentDescription，
+                // 卡片里不再顶一行整宽蓝按钮；线刷包用 Install 图标区分于普通下载。
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    GlassIconButton(
+                        onClick = {
+                            if (loading) return@GlassIconButton
+                            loading = true
+                            scope.launch {
+                                result = repo.fastboot(
+                                    branchId = branch.id,
+                                    branchTag = branch.tags.branchtag.ifBlank { branch.tags.btag },
+                                    region = branch.region,
+                                    carriers = branch.carrier,
+                                )
+                                loading = false
+                            }
+                        },
+                        size = 40.dp,
+                    ) {
+                        Icon(
+                            imageVector = HubIcons.Install,
+                            contentDescription = if (loading) l10n.strings.fetching
+                            else l10n.strings.getFastboot,
+                            modifier = Modifier.size(20.dp),
+                            tint = if (loading) {
+                                MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            } else {
+                                MiuixTheme.colorScheme.primary
+                            },
+                        )
+                    }
+                }
             }
         }
 
@@ -500,20 +513,26 @@ private fun DownloadRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        // 文档：https://compose-miuix-ui.github.io/miuix/zh_CN/components/iconbutton
-        // 图标色用 onSurface（Updater-KMP 的做法）：这两个是卡片里的次级操作，
-        // 用 primary 会和「获取高速下载链接」那个主操作抢注意力
-        IconButton(onClick = { scope.launch { clipboard.copyToClipboard(url) } }) {
+        // 次级操作改用玻璃圆形按钮（miuix-glass）：
+        // 图标色用 onSurface（Updater-KMP 的做法），不让它抢主操作的注意力
+        GlassIconButton(
+            onClick = { scope.launch { clipboard.copyToClipboard(url) } },
+            size = 40.dp,
+        ) {
             Icon(
-                imageVector = MiuixIcons.Demibold.Copy,
+                imageVector = HubIcons.Copy,
                 contentDescription = l10n.strings.copyLink,
                 modifier = Modifier.size(20.dp),
                 tint = MiuixTheme.colorScheme.onSurface,
             )
         }
-        IconButton(onClick = { download(DownloadRequest(url, label)) }) {
+        Spacer(Modifier.size(6.dp))
+        GlassIconButton(
+            onClick = { download(DownloadRequest(url, label)) },
+            size = 40.dp,
+        ) {
             Icon(
-                imageVector = MiuixIcons.Demibold.Download,
+                imageVector = HubIcons.Download,
                 contentDescription = l10n.strings.download,
                 modifier = Modifier.size(20.dp),
                 tint = MiuixTheme.colorScheme.onSurface,
@@ -589,7 +608,7 @@ private fun ChangelogBlock(module: ChangelogModule) {
 /**
  * 展开 / 收起的指示箭头。
  *
- * 这里**不用** `MiuixIcons.Demibold.ExpandMore` / `ExpandLess`：MIUIX 0.9.4 里
+ * 这里**不用** `MiuixIcons.Symbol.ExpandMore` / `ExpandLess`：MIUIX 0.9.4 的旧图标集里
  * 这两个字形本身是坏的——把它单独放大到 64dp 渲染，出来的仍然只是几段断开的折线和一个孤点，
  * 根本不成箭头（ChevronForward / ChevronBackward 则完全正常）。
  * 所以改用渲染正常的 ChevronForward 旋转 90°：向下表示可展开，向上表示可收起。
@@ -597,7 +616,7 @@ private fun ChangelogBlock(module: ChangelogModule) {
 @Composable
 private fun ExpandChevron(expanded: Boolean, contentDescription: String?) {
     Icon(
-        imageVector = MiuixIcons.Demibold.ChevronForward,
+        imageVector = HubIcons.ChevronForward,
         contentDescription = contentDescription,
         modifier = Modifier.size(16.dp).rotate(if (expanded) -90f else 90f),
         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -628,21 +647,37 @@ private fun HighSpeedSection(
     val clipboard = LocalClipboard.current
 
     Column(Modifier.fillMaxWidth()) {
-        SectionLabel(l10n.strings.highSpeed)
-        Spacer(Modifier.height(6.dp))
-
-        // 参照 Updater-KMP：主操作 = 整行填充的主色文字按钮，展开卡片里的其余操作都是图标按钮
-        ActionButton(
-            text = if (loading) l10n.strings.fetching else l10n.strings.getHighSpeed,
-            onClick = {
-                loading = true
-                scope.launch {
-                    result = repo.highSpeed(request)
-                    loading = false
-                }
-            },
-            enabled = !loading,
-        )
+        // 标题行右侧放玻璃图标按钮：整行文字按钮改成卡片内的次级操作
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SectionLabel(l10n.strings.highSpeed)
+            Spacer(Modifier.weight(1f))
+            GlassIconButton(
+                onClick = {
+                    if (loading) return@GlassIconButton
+                    loading = true
+                    scope.launch {
+                        result = repo.highSpeed(request)
+                        loading = false
+                    }
+                },
+                size = 36.dp,
+            ) {
+                Icon(
+                    imageVector = HubIcons.Link,
+                    contentDescription = if (loading) l10n.strings.fetching
+                    else l10n.strings.getHighSpeed,
+                    modifier = Modifier.size(18.dp),
+                    tint = if (loading) {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    } else {
+                        MiuixTheme.colorScheme.primary
+                    },
+                )
+            }
+        }
 
         result?.let { res ->
             Spacer(Modifier.height(8.dp))
@@ -701,17 +736,24 @@ private fun HighSpeedLinkRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = { scope.launch { clipboard.copyToClipboard(link.url) } }) {
+        GlassIconButton(
+            onClick = { scope.launch { clipboard.copyToClipboard(link.url) } },
+            size = 40.dp,
+        ) {
             Icon(
-                imageVector = MiuixIcons.Demibold.Copy,
+                imageVector = HubIcons.Copy,
                 contentDescription = l10n.strings.copyLink,
                 modifier = Modifier.size(20.dp),
                 tint = MiuixTheme.colorScheme.onSurface,
             )
         }
-        IconButton(onClick = { download(DownloadRequest(link.url, link.mirror)) }) {
+        Spacer(Modifier.size(6.dp))
+        GlassIconButton(
+            onClick = { download(DownloadRequest(link.url, link.mirror)) },
+            size = 40.dp,
+        ) {
             Icon(
-                imageVector = MiuixIcons.Demibold.Download,
+                imageVector = HubIcons.Download,
                 contentDescription = l10n.strings.download,
                 modifier = Modifier.size(20.dp),
                 tint = MiuixTheme.colorScheme.onSurface,

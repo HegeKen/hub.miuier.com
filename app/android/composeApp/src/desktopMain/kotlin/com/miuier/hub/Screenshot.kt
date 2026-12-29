@@ -7,6 +7,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import com.miuier.hub.data.AppLang
 import com.miuier.hub.data.HubRepository
@@ -44,8 +45,14 @@ fun main(args: Array<String>) {
     renderTo(File(outDir, "08-devices-ar.png"), Screen.Devices, AppLang.AR)
     renderTo(File(outDir, "09-settings-de.png"), Screen.Settings, AppLang.DE)
 
-    // 语言选择器：点开 OverlayDropdownMenu 看弹层
+    // 语言选择器：点开玻璃下拉（GlassDropdownPopup）看弹层
     renderLanguageMenu(File(outDir, "11-language-menu.png"))
+
+    // 搜索浮层：点顶栏搜索图标展开 GlassSearchOverlay，再输入一段关键字看结果列表
+    renderSearchOverlay(
+        File(outDir, "15-search-overlay.png"),
+        File(outDir, "16-search-results.png"),
+    )
 
     // 悬浮按钮：先向下滚（此时按设计隐藏），再向上滚一点让它出现
     renderScrolledFab(File(outDir, "10-fab.png"))
@@ -66,6 +73,23 @@ fun main(args: Array<String>) {
 
     // 下拉刷新：合成一次真实的触摸下拉手势，看指示器出不出来
     renderPullToRefresh(outDir)
+
+    // Pad 版宽屏：底栏换成悬浮玻璃侧栏，同时验证平板机型的「本机信息」图标
+    renderTo(
+        File(outDir, "17-pad-home.png"),
+        Screen.Home,
+        widthPx = PAD_WIDTH_PX,
+        heightPx = PAD_HEIGHT_PX,
+        extraRounds = 40,
+    )
+    renderTo(
+        File(outDir, "18-pad-my-device.png"),
+        Screen.MyDevice,
+        local = FAKE_LOCAL_PAD_DEVICE,
+        widthPx = PAD_WIDTH_PX,
+        heightPx = PAD_HEIGHT_PX,
+        extraRounds = 40,
+    )
 }
 
 private const val DEVICE_CODE = "mist"
@@ -86,12 +110,17 @@ private val FAKE_LOCAL_DEVICE = LocalDevice(
     rustVersion = "1.0.0.5.0",
 )
 
+private val FAKE_LOCAL_PAD_DEVICE = FAKE_LOCAL_DEVICE.copy(deviceType = LocalDevice.TYPE_PAD)
+
 private const val WIDTH_PX = 840
 private const val HEIGHT_PX = 1800
+private const val PAD_WIDTH_PX = 1800
+private const val PAD_HEIGHT_PX = 1200
 
 private fun newScene(
     screen: Screen,
     heightPx: Int = HEIGHT_PX,
+    widthPx: Int = WIDTH_PX,
     lang: AppLang = AppLang.Default,
     local: LocalDevice? = null,
     themeMode: ThemeMode = ThemeMode.System,
@@ -99,7 +128,7 @@ private fun newScene(
     // 注意 width/height 是**像素**不是 dp：
     // 840x1800 px @2x = 420x900 dp —— 一个正常手机的竖屏尺寸。
     // （一开始写成 420x900 @2x，实际只有 210dp 宽，比任何手机都窄，文字全被挤断行。）
-    width = WIDTH_PX,
+    width = widthPx,
     height = heightPx,
     density = Density(2f),
 ) { App(initial = screen, lang = lang, themeMode = themeMode, local = local) }
@@ -161,10 +190,15 @@ private fun renderTo(
     lang: AppLang = AppLang.Default,
     local: LocalDevice? = null,
     themeMode: ThemeMode = ThemeMode.System,
+    widthPx: Int = WIDTH_PX,
+    heightPx: Int = HEIGHT_PX,
+    extraRounds: Int = 0,
 ) {
-    val scene = newScene(screen, lang = lang, local = local, themeMode = themeMode)
+    val scene = newScene(screen, widthPx = widthPx, heightPx = heightPx, lang = lang, local = local, themeMode = themeMode)
     try {
-        scene.settleUntilLoaded().writeTo(file)
+        scene.settleUntilLoaded()
+        if (extraRounds > 0) scene.settle(extraRounds)
+        scene.settle(2).writeTo(file)
     } finally {
         scene.close()
     }
@@ -196,8 +230,9 @@ private fun renderDetailWithExpandedRom(file: File) {
         scene.settle(40)
 
         // 5) 点「获取高速下载链接」：真实走一遍小米 OTA 接口，
-        //    等于把 Kotlin 版的表单构造 / AES 加解密 / MirrorList 解析整条链路都验证了
-        val hs = scene.clickFirstWhere { it.contains("获取高速下载") }
+        //    等于把 Kotlin 版的表单构造 / AES 加解密 / MirrorList 解析整条链路都验证了。
+        //    按钮已改成玻璃图标按钮，没有文字，只能按 contentDescription 找
+        val hs = scene.clickFirstWhereDescription { it.contains("获取高速下载") }
         println("  获取高速下载链接：${if (hs) "已点击" else "未找到按钮"}")
         scene.settle(40)
 
@@ -327,6 +362,48 @@ private fun renderLanguageMenu(file: File) {
     } finally {
         scene.close()
     }
+}
+
+/**
+ * 搜索浮层：等设备列表加载完 → 点顶栏搜索图标（按 contentDescription 找）→ 截空态
+ * → 往输入框里塞一个关键字 → 截结果列表。
+ *
+ * 一次验证四件事：顶栏搜索入口、玻璃浮层是否铺满、结果列表有没有给搜索条让位、过滤逻辑。
+ */
+private fun renderSearchOverlay(emptyFile: File, resultsFile: File) {
+    val scene = newScene(Screen.Devices)
+    try {
+        scene.settleUntilLoaded()
+        val opened = scene.clickFirstWhereDescription { it.contains("搜索设备名称") }
+        println("  打开搜索浮层：${if (opened) "成功" else "失败"}")
+        scene.settle(25).writeTo(emptyFile)
+
+        val typed = scene.setTextFirst("MIX")
+        println("  搜索框输入关键字：${if (typed) "成功" else "失败"}")
+        scene.settle(25)
+        println("  结果里是否出现「MIX」：" + scene.hasText("MIX"))
+        scene.settle(2).writeTo(resultsFile)
+    } finally {
+        scene.close()
+    }
+}
+
+/** 往第一个带 SetText 语义的输入框里写文本（无头场景没有真实键盘） */
+private fun ImageComposeScene.setTextFirst(text: String): Boolean {
+    val owner = semanticsOwners.firstOrNull() ?: return false
+    var done = false
+
+    fun visit(node: SemanticsNode) {
+        if (done) return
+        if (node.config.contains(SemanticsActions.SetText)) {
+            done = node.config[SemanticsActions.SetText].action?.invoke(AnnotatedString(text)) == true
+            if (done) return
+        }
+        node.children.forEach(::visit)
+    }
+
+    visit(owner.rootSemanticsNode)
+    return done
 }
 
 /**

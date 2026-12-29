@@ -1,15 +1,18 @@
 [versions]
 # ---- 工具链：这四行是一组，改一个要一起验证 ----
 agp = "9.4.1"
-kotlin = "2.4.20"
-composeMultiplatform = "1.12.0"
+kotlin = "2.5.0"
+composeMultiplatform = "1.13.0"
 # MIUIX（小米 HyperOS 设计语言的 Compose Multiplatform 实现）
-# 0.9.4 的 POM 明确要求 Kotlin 2.4.20 + Compose Multiplatform 1.12.0
-miuix = "0.9.4"
+# 玻璃表面（miuix-glass）从 0.9.5 开始提供，目前只有 rc 版本；
+# 0.9.5-rc06 的 POM 明确要求 Kotlin 2.5.0 + Compose Multiplatform 1.13.0
+miuix = "0.9.5-rc06"
 
 # ---- Android ----
-# MIUIX 0.9.4 的 Android 制品要求 compileSdk >= 37（AAR metadata 强制校验）
+# Compose 1.13 的 Android 制品（AAR metadata）要求 compileSdk >= 37.1（Android 17 次版本），
+# 取 37.2；对应 SDK 包 platforms;android-37.2
 androidCompileSdk = "37"
+androidCompileSdkMinor = "2"
 androidMinSdk = "26"
 androidTargetSdk = "36"
 activityCompose = "1.13.0"
@@ -18,17 +21,19 @@ activityCompose = "1.13.0"
 ktor = "3.6.0"
 # 图片加载（机型照片）。coil-network-ktor3 / coil-svg 都通过
 # META-INF/services/coil3.util.*ServiceLoaderTarget 自动注册，不用手写初始化。
-coil = "3.6.3"
+# 3.7.0 起依赖的 skiko 0.156.1 与 Compose Multiplatform 1.13.0 对齐（3.6.x 还是 0.150.1，
+# 桌面端会报 Skiko 版本不一致）。
+coil = "3.7.0"
 kotlinxSerialization = "1.11.0"
 
 [libraries]
-# miuix-ui 只带 7 个基础图标（MiuixIcons.Basic.*：Search / Close / ArrowRight …）；
-# 底栏和卡片用到的 ChevronForward / Home / Phone / Folder / Settings 等都在
-# 独立的 miuix-icons 里（MiuixIcons.Demibold.* 共 780 个），必须单独声明。
+# miuix-ui 自带少量基础图标；列表、底栏用到的 ChevronForward / Back / Home …
+# 在独立的 miuix-icons-symbol 里（0.9.5 起替代旧的 miuix-icons，可变字重 Symbol 图标）。
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuix" }
-miuix-icons = { module = "top.yukonga.miuix.kmp:miuix-icons", version.ref = "miuix" }
-# OverlayDropdownMenu（语言选择器）在 miuix-preference 里，不在 miuix-ui
-miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.ref = "miuix" }
+miuix-icons-symbol = { module = "top.yukonga.miuix.kmp:miuix-icons-symbol", version.ref = "miuix" }
+# 玻璃表面与玻璃组件（顶栏 / 导航栏 / FAB / 设置页下拉 …），
+# 传递引入 miuix-material 与 miuix-blur
+miuix-glass = { module = "top.yukonga.miuix.kmp:miuix-glass", version.ref = "miuix" }
 
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 

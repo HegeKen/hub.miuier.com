@@ -3,6 +3,7 @@ package com.miuier.hub.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import com.miuier.hub.ThemeMode
+import com.miuier.hub.platform.PlatformSystemBars
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
@@ -22,6 +23,8 @@ fun AppTheme(mode: ThemeMode, content: @Composable () -> Unit) {
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
     }
+
+    PlatformSystemBars(dark)
 
     MiuixTheme(
         colors = if (dark) darkColorScheme() else lightColorScheme(),

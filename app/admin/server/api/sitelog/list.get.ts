@@ -5,13 +5,13 @@ import { getPool } from '../../utils/db'
  *
  * 查询参数：
  *   site   站点标识，默认 hub.admin（管理后台自己的日志）；hub.web 为官网前端的日志，
- *          nuxtmr / hyperos.fans 为两个参考站点的历史日志
+ *          hub.android 为 Android 客户端的日志，nuxtmr / hyperos.fans 为两个参考站点的历史日志
  *
  * 只返回 kind='entry' 的版本条目（kind='meta' 是站点级元信息，如 hyperos.fans 的图标调色板），
  * 按 sort_order 升序（最新的版本在最前）。条目格式与导出给前端的 api/v3/sitelog.json 一致。
  */
 
-const KNOWN_SITES = ['hub.admin', 'hub.web', 'nuxtmr', 'hyperos.fans'] as const
+const KNOWN_SITES = ['hub.admin', 'hub.web', 'hub.android', 'nuxtmr', 'hyperos.fans'] as const
 
 /** logs 列是 JSON：mysql2 通常已解析为数组，兼容字符串与历史单引号写法 */
 function normalizeLogs(value: unknown): Array<{ zh: string; en: string }> {

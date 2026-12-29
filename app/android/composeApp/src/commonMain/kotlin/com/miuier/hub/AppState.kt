@@ -98,6 +98,14 @@ class HubAppState(
     val scrollToTop = ScrollToTopController()
 
     /**
+     * 全屏玻璃搜索浮层是否展开。
+     *
+     * 浮层本身由各页面渲染（结果列表是页面自己的数据），这里只放「是否展开」这个共享状态：
+     * 顶栏靠它显示搜索图标、淡出标题；切页时 App 会复位成 false。
+     */
+    var searchExpanded: Boolean by mutableStateOf(false)
+
+    /**
      * 导航栈。初始页原样放进栈底 —— 预览 / 无头截图会直接指定「机型详情」这类非根页面，
      * 那时不能把它替换成首页（否则截出来的是首页）。底栏高亮另有 [activeRoot]。
      */

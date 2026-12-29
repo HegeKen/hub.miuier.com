@@ -1,27 +1,17 @@
 name: Android Build
 
-# 手动触发：在 Actions 页面选择 "Run workflow" 并（可选）填写版本号
+# 仅在 GitHub 上发布 Release 时才构建
 on:
-  workflow_dispatch:
-    inputs:
-      version_name:
-        description: 'versionName（留空则为 0.1.<versionCode>）'
-        required: false
-        default: ''
-        type: string
-      version_code:
-        description: 'versionCode（留空则用 version.properties 里的值）'
-        required: false
-        default: ''
-        type: string
+  release:
+    types: [published]
 
-# 创建 / 更新 Release 需要写权限
+# 上传 APK 到 Release 需要写权限
 permissions:
   contents: write
 
 jobs:
   build:
-    name: Build Debug APK
+    name: Build Release APK
     runs-on: ubuntu-latest
 
     # gradlew 与 settings.gradle.kts 都位于 app/android
@@ -40,61 +30,69 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # compileSdk = 37 为 MIUIX 0.9.4 的 AAR metadata 硬性要求
+      # compileSdk = 37.2：Compose 1.13 / MIUIX 0.9.5 的 AAR metadata 要求 ≥ 37.1
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-37'
+          packages: 'platforms;android-37.2'
           accept-android-sdk-licenses: true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # 版本号的正主是 app/android/version.properties（versionName 自动拼成 0.1.<versionCode>）。
-      # 这里只在手动填了输入时才用 -P 覆盖，两个都留空就完全按仓库里的版本走。
-      - name: Resolve version overrides
-        id: version
+      # 可选：仓库 Secrets 配置了正式签名（ANDROID_KEYSTORE_BASE64 等）时解码启用，
+      # 否则 composeApp/build.gradle.kts 会退回 debug 签名，产物仍可直接安装测试
+      - name: Prepare release signing
         env:
-          INPUT_VERSION_NAME: ${{ inputs.version_name }}
-          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          ARGS=""
-          if [ -n "$INPUT_VERSION_CODE" ]; then
-            ARGS="$ARGS -PversionCode=$INPUT_VERSION_CODE"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+            {
+              echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore"
+              echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "ANDROID_KEY_ALIAS=$KEY_ALIAS"
+              echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "将使用仓库 Secrets 中的正式签名构建"
+          else
+            echo "未配置 ANDROID_KEYSTORE_BASE64，将退回 debug 签名构建"
           fi
-          if [ -n "$INPUT_VERSION_NAME" ]; then
-            ARGS="$ARGS -PversionName=$INPUT_VERSION_NAME"
-          fi
-          echo "args=$ARGS" >> "$GITHUB_OUTPUT"
-          echo "仓库里的版本：" && grep -E '^versionCode' version.properties
 
-      - name: Assemble debug APK
+      # 版本号的正主是 app/android/version.properties（versionName / versionCode）
+      - name: Assemble release APKs (R8 + split ABI)
         run: |
           chmod +x gradlew
-          ./gradlew :composeApp:assembleDebug --no-daemon --stacktrace ${{ steps.version.outputs.args }}
+          ./gradlew :composeApp:assembleRelease --no-daemon --stacktrace
 
       # 统一产物名并读取实际生效的版本号（由 :composeApp:writeResolvedVersion 随构建落盘）
-      - name: Collect artifact
+      - name: Collect artifacts
         id: artifact
         run: |
           VERSION=$(head -n 1 composeApp/build/resolved-version.txt)
           mkdir -p dist
-          cp composeApp/build/outputs/apk/debug/composeApp-debug.apk "dist/miroms-hub-android-${VERSION}.apk"
+          for APK in composeApp/build/outputs/apk/release/*.apk; do
+            NAME=$(basename "$APK")
+            ABI=$(echo "$NAME" | sed -E 's/^composeApp-(.*)-release(-unsigned)?\.apk$/\1/')
+            cp "$APK" "dist/miroms-hub-android-${VERSION}-${ABI}.apk"
+          done
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           ls -lh dist
 
-      - name: Upload APK artifact
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: miroms-hub-android-${{ steps.artifact.outputs.version }}
-          path: app/android/dist/*.apk
+          path: |
+            app/android/dist/*.apk
+            app/android/composeApp/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
 
-      # 同一 tag 重复运行时为更新该 Release
-      - name: Publish GitHub Release
+      - name: Upload APKs to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v${{ steps.artifact.outputs.version }}
-          name: Android v${{ steps.artifact.outputs.version }}
+          tag_name: ${{ github.event.release.tag_name }}
           files: app/android/dist/*.apk
-          generate_release_notes: true

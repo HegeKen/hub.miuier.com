@@ -4,7 +4,7 @@
       <div>
         <h1 class="text-xl font-semibold text-[var(--color-text)]">站点日志</h1>
         <p class="mt-1 text-sm text-[var(--color-text-secondary)]">
-          按 git 记录生成的版本更新日志（sitelog 表）。管理后台展示自己的日志，官网前端展示 hub.web。
+          按 git 记录生成的版本更新日志（sitelog 表）。管理后台展示自己的日志，官网前端展示 hub.web，Android 客户端展示 hub.android。
         </p>
         <p v-if="latest" class="mt-2 flex items-center gap-2 text-sm">
           <span class="text-[var(--color-text-secondary)]">当前版本</span>
@@ -73,6 +73,7 @@
 const SITE_TABS = [
   { value: 'hub.admin', label: '管理后台' },
   { value: 'hub.web', label: '官网前端' },
+  { value: 'hub.android', label: 'Android 客户端' },
 ]
 
 const loading = ref(false)

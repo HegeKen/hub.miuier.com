@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,50 +22,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.miuier.hub.data.brandImageUrl
 import com.miuier.hub.data.deviceImageUrl
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 /**
  * 本文件里的组件都是参照 Updater-KMP 补的：它那边的排版习惯是
- * 「卡片统管内边距 + 主操作做成整行填充的 TextButton + 次级说明用 onSecondaryVariant」，
+ * 「卡片统管内边距 + 卡片内动作用玻璃圆形图标按钮 + 次级说明用 onSecondaryVariant」，
  * 这里把它抽成可复用件，省得每个页面各写一遍。
  */
-
-/**
- * 主操作按钮：整行填充的 `TextButton` + 主色配色。
- *
- * 与 Updater-KMP 的「提交」按钮一致：HyperOS 的主操作是**文字型实心按钮**，
- * 撑满一行、圆角由 `ButtonDefaults` 决定，而不是默认尺寸的小按钮。
- */
-@Composable
-fun ActionButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    TextButton(
-        text = text,
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        enabled = enabled,
-        colors = ButtonDefaults.textButtonColorsPrimary(),
-    )
-}
 
 /**
  * 卡片内的小节标题。
@@ -82,57 +53,6 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
         color = colorScheme.onSecondaryVariant,
         modifier = modifier,
     )
-}
-
-/**
- * 状态卡片：图标 + 标题 + 说明，底色可换。
- *
- * 对应 Updater-KMP 的 `LoginCardView`（登录状态用不同底色的卡片提示），
- * 区别是这里不写死十六进制色值，取当前色板的 container 角色，明暗两套自动跟上。
- */
-@Composable
-fun StatusCard(
-    icon: ImageVector,
-    title: String,
-    summary: String,
-    modifier: Modifier = Modifier,
-    container: Color = colorScheme.primaryContainer,
-    content: Color = colorScheme.onPrimaryContainer,
-) {
-    Card(
-        onClick = null,
-        modifier = modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        colors = CardDefaults.defaultColors(color = container),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = content,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MiuixTheme.textStyles.body1,
-                    color = content,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (summary.isNotBlank()) {
-                    Text(
-                        text = summary,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = content,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
 }
 
 /**

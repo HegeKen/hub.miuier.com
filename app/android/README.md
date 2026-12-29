@@ -5,24 +5,28 @@
 数据与网页端同源：直接消费 data 仓库导出的 v3 JSON 接口
 （`https://api.miuier.com/api/v3`），不额外维护一份后端。
 
+各版本更新内容见 [CHANGELOG.md](CHANGELOG.md)。
+
 ---
 
 ## 技术栈
 
 | 组件 | 版本 | 说明 |
 | --- | --- | --- |
-| Kotlin | 2.4.20 | MIUIX 0.9.4 要求 |
-| Compose Multiplatform | 1.12.0 | MIUIX 0.9.4 要求 |
-| MIUIX | 0.9.4 | 小米 HyperOS 设计语言。用到三个制品：`miuix-ui`（主组件）、`miuix-icons`（780 个图标）、`miuix-preference`（`OverlayDropdownMenu` 在它里面，不在 ui 里） |
+| Kotlin | 2.5.0 | MIUIX 0.9.5 要求 |
+| Compose Multiplatform | 1.13.0 | MIUIX 0.9.5 要求 |
+| MIUIX | 0.9.5-rc06 | 小米 HyperOS 设计语言。用到三个制品：`miuix-ui`（主组件）、`miuix-icons-symbol`（可变字重 Symbol 图标，0.9.5 起替代 `miuix-icons`）、`miuix-glass`（玻璃表面，以及顶栏 / 导航栏 / 悬浮按钮 / 设置页下拉） |
 | AGP | 9.4.1 | 需要 Gradle ≥ 9.5（**不是** 9.4.1：AGP 9 用到了新版 Gradle 的 ProjectType API） |
 | Gradle | 9.7.1 | 见 `gradle/wrapper/gradle-wrapper.properties` |
-| compileSdk | 37 | MIUIX 0.9.4 的 AAR metadata 强制要求 ≥ 37（Android 17） |
+| compileSdk | 37.2 | Compose 1.13 的 AAR metadata 要求 ≥ 37.1；用 `compileSdk = 37` + `compileSdkMinor = 2` 指定，需安装 `platforms;android-37.2` |
 | Ktor Client | 3.6.0 | Android 用 OkHttp 引擎，桌面用 CIO |
 | kotlinx.serialization | 1.11.0 | v3 JSON 反序列化 |
 | JDK | 21 | AGP 9 支持范围；本机默认 JDK 24 未验证 |
 
-> MIUIX 的版本约束是硬性的：它的 POM 明确依赖 `kotlin-stdlib 2.4.20` 与
-> `compose foundation 1.12.0`，升 Kotlin 或 Compose 时要同时确认 MIUIX 有对应版本。
+> MIUIX 的版本约束是硬性的：`0.9.5-rc06` 的 POM 明确依赖 `kotlin-stdlib 2.5.0` 与
+> `compose foundation 1.13.0`，升 Kotlin 或 Compose 时要同时确认 MIUIX 有对应版本。
+> 玻璃表面（`miuix-glass`）从 0.9.5 才有，目前只有 rc；`miuix-icons` 在 0.9.5 被
+> `miuix-icons-symbol` 取代，升级时要一起改图标引用。
 > 查最新版本：<https://repo1.maven.org/maven2/top/yukonga/miuix/kmp/miuix-ui/maven-metadata.xml>
 
 ## 目录结构
@@ -103,7 +107,7 @@ App 左侧无导航，窗口按手机竖屏比例（400×860）打开。
 ./gradlew :composeApp:screenshot     # → composeApp/build/screenshots/01-home.png 等
 ```
 
-产出的 16 张图里，有几张是**真的操作过后**才截的，不只是静态布局：
+产出的 18 张图里，有几张是**真的操作过后**才截的，不只是静态布局：
 
 | 图 | 验证的东西 |
 | --- | --- |
@@ -111,6 +115,7 @@ App 左侧无导航，窗口按手机竖屏比例（400×860）打开。
 | `11-language-menu` | 点开语言弹层，当前项打勾 |
 | `12/14-my-device` | 注入假本机信息，验证底栏条件项（匹配上才是五项） |
 | `15/16-pull-*` | 合成触摸下拉手势 → 松手真的触发刷新 |
+| `17/18-pad-*` | Pad 宽屏布局改用 GlassNavigationRail 侧栏，并验证平板机型的「本机信息」图标 |
 
 它跑的是同一份 commonMain 界面代码，所以这几张图能证明「接口能拉到 → JSON 能解析 →
 MIUIX 能渲染」整条链路是通的。注意 `ImageComposeScene` 的宽高是**像素**：
@@ -138,25 +143,44 @@ MIUIX 能渲染」整条链路是通的。注意 `ImageComposeScene` 的宽高�
 
 | 位置 | 组件 | 说明 |
 | --- | --- | --- |
-| 底部导航 | `FloatingNavigationBar` | 悬浮胶囊样式。注意 0.9.4 的 `FloatingNavigationBarItem` **只画图标**，`label` 仅作为 `contentDescription`（经典 `NavigationBar` 才画文字）。常规四项（首页 / 机型 / 刷机包 / 设置），匹配到本机机型时中间插入「本机信息」变成五项 |
-| 顶部标题 | `TopAppBar` + `MiuixScrollBehavior` | 大标题：展开时是大字，往上滚收进栏里、小标题淡入（`collapsedFraction ≥ 1/3` 时出现） |
-| 回到顶部 | `FloatingActionButton` | 挂在 `Scaffold` 的 `floatingActionButton`，向下滑时滑出屏幕、向上滑回来、已经在顶部时不显示 |
-| 语言选择 | `OverlayDropdownMenu` | 21 种语言做成下拉弹层，当前项打勾 |
+| 底部导航 | `GlassNavigationBar` + `GlassNavigationItem` | 悬浮玻璃胶囊，**只画图标**（德语 / 俄语等长文案折两行会把胶囊撑破，标签只作 `contentDescription`）。常规四项（首页 / 机型 / 刷机包 / 设置），匹配到本机机型时中间插入「本机信息」变成五项。选中项由 `app.activeRoot` 决定，详情页保持进入前的高亮 |
+| 顶部标题 | `GlassTopAppBar` + `MiuixScrollBehavior` | 玻璃顶栏，大标题展开时是大字，往上滚收进栏里；返回按钮和搜索入口都是 `GlassIconButton` |
+| 搜索 | `GlassSearchOverlay` | 点顶栏搜索图标展开全屏玻璃浮层，顶栏同步淡出；结果列表由各页面提供（机型 / ROM / XMS 三类） |
+| 回到顶部 | `GlassFloatingActionButton` | 挂在 `Scaffold` 的 `floatingActionButton`，向下滑时滑出屏幕、向上滑回来、已经在顶部时不显示 |
+| 语言选择 | `GlassDropdownPopup` | 设置页「外观」「语言」两行的下拉弹层，21 种语言，当前项打勾 |
 | 下拉刷新 | `PullToRefresh` | 包在 `AsyncContent` 的成功态外面，所以**凡是走三态加载的页面都有**，不用各页自己包 |
-| 主操作 | `ActionButton`（`ui/components/Widgets.kt`） | 整行填充的主色 `TextButton`，如「获取高速下载链接」 |
-| 状态提示 | `StatusCard` | 图标 + 标题 + 说明的整块底色卡片（`primaryContainer`），「本机信息」页用它提示已识别到本机机型 |
+| 卡片内动作 | `GlassIconButton` | 复制链接 / 下载 / 获取线刷包 / 生成高速链接，都是卡片里的次级操作（40dp 圆形玻璃按钮） |
 
 大标题能收起的前提是**列表要能滚到顶栏底下去**，所以：
 
 - `AsyncContent` 把 Scaffold 的 `contentPadding` 单独传进来 —— 加载中/失败态用它避开顶栏底栏，
   成功态交给内容自己处理（列表用 `contentPadding` 而不是 `Modifier.padding`）。
 - 各页面的 `LazyColumn` 都挂 `Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)`，
-  搜索框、品牌页签这些原本固定在列表上方的控件也挪进列表当 item，否则它们不跟着滚，会留出空档。
+  品牌页签、分页页签这些原本固定在列表上方的控件也挪进列表当 item，否则它们不跟着滚，会留出空档。
 
 悬浮按钮的方向判断**没有用 `snapshotFlow`**：无头渲染时它的收集可能落在别的线程，
 而布局/绘制在主线程，Compose 会抛 `Detected multithreaded access to SnapshotStateObserver`。
 改成自己实现一个 `NestedScrollConnection` 收滚动事件算方向（见 `ui/components/ScrollToTop.kt`）——
 nestedScroll 的回调本来就在主线程的滚动手势里跑。Android 上两种写法都没问题，纯粹是无头渲染的坑。
+
+### 玻璃表面（miuix-glass）
+
+顶栏、底栏、悬浮按钮、设置页下拉与搜索浮层都用 0.9.5 的玻璃组件，背景采样集中在 `App.kt`：
+
+- Pad / 宽屏（宽度 ≥ 600dp）时导航改用 `GlassNavigationRail` 侧栏，支持展开折叠；展开时通过
+  `layout` 在起始边为页面让出面板宽度，收起后内容恢复全宽，顶栏标题随 `titleAlpha` 淡出。
+- `rememberLayerBackdrop()` 建一个采样源，`Scaffold` 的内容层用
+  `Modifier.layerBackdrop(backdrop).background(surface)` 记录（不含玻璃控件自身，避免自采样），
+  再把它传给 `GlassTopAppBar` / `GlassNavigationBar` / `GlassNavigationRail` / `GlassFloatingActionButton`。
+- `miuix-glass` 的 Android 端 `minSdk` 是 24，但它依赖的 `miuix-blur` 声明 `minSdk 33`；
+  清单里用 `<uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />` 放行。
+  API 33 以下没有 `RuntimeShader`，玻璃退化为不透明表面（模糊不生效）。
+- 搜索浮层由各页面自己渲染（结果数据在页面手里），共享状态只有 `app.searchExpanded`：
+  顶栏据此显示搜索图标、并整体淡出（`rememberGlassSearchBarAlpha` + `graphicsLayer`）。
+  浮层内部的结果列表顶部要让出「状态栏 + 搜索条」的高度，
+  算法见 `GlassSearchOverlayDefaults.BarHeight + VerticalPadding * 2`。
+- 图标统一走 `ui/theme/HubIcons.kt`：`MiuixIcons.Symbol.*` 按 Demibold 字重固化成
+  `ImageVector`，调用处仍然只传 `ImageVector`。
 
 ## 下拉刷新
 
@@ -223,9 +247,11 @@ container 会随种子漂移，和 HyperOS 原生控件的观感对不上；而�
 
 - **卡片内边距交给 `Card(insideMargin = …)`**，而不是在内容里自己 `padding`：
   按压反馈的底色会盖住整张卡片，边距区域点下去也有反应。
-- **主操作 = 整行填充的主色 `TextButton`**（`ActionButton`）：HyperOS 的主操作是文字型实心按钮，
-  不是默认尺寸的小按钮。次级操作（复制 / 下载）一律是 `IconButton`，图标色用
-  `onSurface` 而不是 `primary`，免得跟主操作抢注意力。
+- **卡片内动作一律是 `GlassIconButton`**：复制 / 下载 / 获取线刷包 / 生成高速链接都是
+  40dp 圆形玻璃按钮，完整文案放进 `contentDescription`。HyperOS OS4 的主操作是悬浮玻璃圆形按钮，
+  不再用整行文字按钮——整行蓝底按钮在卡片里既占高度又抢注意力。
+  图标色：次级操作（复制 / 下载）用 `onSurface`，主操作（线刷包 / 高速链接）用 `primary`，
+  加载中统一降到 `onSurfaceVariantSummary` 并且用 `if (loading) return@GlassIconButton` 防重入。
 - **列表右箭头用 `onSurfaceVariantActions`**：MIUIX 给「列表动作」的角色色，
   比 `onSurfaceVariantSummary` 更淡，不与右侧文字标签打架。
 - **小节标题用 `onSecondaryVariant`**（`SectionLabel`）：小节标题是结构标记不是可点操作。
@@ -256,8 +282,7 @@ container 会随种子漂移，和 HyperOS 原生控件的观感对不上；而�
 
 页面**只显示当前这一台机器**，没有机型列表：
 
-- 顶部是 `StatusCard`（已识别到本机机型 + hub 收录了多少个包）；
-- 中间是本机卡片：机型照片 + hub 机型名 + `本机` 角标，下面依次是**系统版本**
+- 页面顶部直接是本机卡片：机型照片 + hub 机型名 + `本机` 角标，下面依次是**系统版本**
   （`Build.VERSION.INCREMENTAL`，如 `OS3.0.305.0.WPUEUXM`）、**Android 版本**、
   **运行时版本**（`rust.runtime_version`，HyperOS 3 起才有，拿不到就不显示这一行）、
   设备代号、品牌、支持系统；卡片副标题同时给出**机器自己报的营销名 / 型号**，
@@ -284,7 +309,7 @@ Xiaomi → `mi.svg`、POCO → `POCO.png`、REDMI → `REDMI.png`；兜底图也
 **点任意一条 ROM 会展开**，显示三组信息（再点收起）：
 
 - **下载**：卡刷包 / 线刷包各自的文件名，右侧是 MIUIX 的
-  [IconButton](https://compose-miuix-ui.github.io/miuix/zh_CN/components/iconbutton)（复制 / 下载）。
+  [`GlassIconButton`](https://compose-miuix-ui.github.io/miuix/zh_CN/components/glass/glassiconbutton)（复制 / 下载）。
   复制走 `platform/Clipboard.kt` 这组 expect/actual：Compose 已弃用同步的
   `LocalClipboardManager`，新 API 是 `Clipboard.setClipEntry`（suspend），而 `ClipEntry`
   的构造分平台（Android `ClipData` / 桌面 `StringSelection`），所以两头各写一个 actual。
@@ -356,12 +381,12 @@ python3 scripts/make_icons.py          # 需要 Pillow
 > 所以「主题图标」渲染出来只是一个纯色块。要让它有意义，得单独出一张
 > 「把中间白带挖成透明」的蒙版层。
 
-## 已知的上游问题：MIUIX 0.9.4 的两个箭头字形是坏的
+## 已知的上游问题：旧 miuix-icons 的两个箭头字形是坏的
 
-`MiuixIcons.Demibold.ExpandMore` / `ExpandLess` 渲染出来**不是箭头**——把它们单独放大到
+0.9.4 的 `MiuixIcons.Demibold.ExpandMore` / `ExpandLess` 渲染出来**不是箭头**——把它们单独放大到
 64dp 也是几段断开的折线加一个孤点。`ChevronForward` / `ChevronBackward` 则完全正常。
-所以展开/收起的指示箭头改用 `ChevronForward` 旋转 90°（见 `DeviceDetailScreen.ExpandChevron`）。
-升级 MIUIX 后可以回头确认这两个字形是否修好。
+0.9.5 已把 `miuix-icons` 换成 `miuix-icons-symbol`，这两个字形是否存在同样的问题尚未重新验证，
+所以展开/收起的指示箭头仍然用 `ChevronForward` 旋转 90°（见 `DeviceDetailScreen.ExpandChevron`）。
 
 ## 与 web 端的关系
 
@@ -412,8 +437,8 @@ Português / Türkçe / Bahasa Indonesia / Tiếng Việt / ไทย / العر
 
 | 分组 | 内容 |
 | --- | --- |
-| 外观 | 下拉行：跟随系统 / 浅色 / 深色 |
-| 语言 | 下拉行：21 种语言，当前项打勾 |
+| 外观 | 玻璃下拉行（`GlassDropdownPopup`）：跟随系统 / 浅色 / 深色 |
+| 语言 | 玻璃下拉行（`GlassDropdownPopup`）：21 种语言，当前项打勾 |
 | 关于 | 应用名、数据来源、接口地址、免责声明 |
 | 项目 | GitHub 仓库、问题反馈（Issues）、作者主页，与网页端 `Footer.vue` 同一批链接 |
 | 技术栈 | Compose Multiplatform / MIUIX / Kotlin 版本与版权 |
@@ -423,13 +448,13 @@ Português / Türkçe / Bahasa Indonesia / Tiếng Việt / ไทย / العر
 
 两个踩过的坑，都写在代码注释里了：
 
-- **`OverlayDropdownMenu` 的 `title` 是必填的**，给空串仍会占掉一整行 `headline1`
-  （实测在标题下留出 50dp 空档）。所以这两张下拉卡片把**当前值**当行主文本
-  （「跟随系统」「简体中文」），分组名交给 `SectionCard` —— 否则「语言」会出现两次。
+- **`GlassDropdownPopup` 必须放在整页 `Box` 末尾**：它的行要自己搭（当前值 + 箭头），
+  点击时把整行 `boundsInWindow()` 和值文本的锚点上报给弹窗；放进 `Card` / `LazyColumn`
+  里会被它们的边界裁掉。背景采样用页面自己的 `rememberLayerBackdrop()`，弹窗画在采样层之外。
 - **`TabRow` 放进卡片会整体右移**：它是 `LazyRow`，内部还会把选中项「居中」滚动一次
   （`TabRow.kt` 的 `scrollToItem(selected, -centerOffset)`），实测被卡片圆角切掉。
-  外观因此改用与语言同款的下拉行 —— 参考 Updater-KMP 也是这么做的
-  （Android 版本 / 区域 / 运营商全是 `OverlayDropdownPreference`，没有 TabRow）。
+  外观因此改用与语言同款的玻璃下拉 —— 参考 Updater-KMP 也是这么做的
+  （Android 版本 / 区域 / 运营商全是下拉行，没有 TabRow）。
 
 > 语言选择目前存在内存里（`HubAppState`），重启会回到默认值。
 > 要持久化需要 expect/actual 接 SharedPreferences / java.util.prefs。
@@ -440,7 +465,16 @@ Português / Türkçe / Bahasa Indonesia / Tiếng Việt / ไทย / العر
   后续可以接「按发布日期分年拉取」（`/v3/releases/{year}.json`）。
 - **无离线缓存**：`HubRepository` 只是内存缓存，进程重启即失效。
   要离线可用需要引入 Room / SQLDelight。
-- **发布配置**：release 未开混淆、未配签名。骨架阶段只保证 debug 可跑。
+- **版本号**：展示版本 `versionName` 与安装判定 `versionCode` 都维护在 `version.properties`。
+  发版时手动修改 `versionName`，并在 `app/android` 下执行 `./gradlew :composeApp:bumpVersion`
+  自增 `versionCode`，两者随代码一起提交。
+- **发布配置**：release 已开启 R8 混淆压缩与资源收缩，并按 ABI 拆分（`armeabi-v7a` / `arm64-v8a`）。
+  未配置正式签名时退回 debug 签名；配置 `ANDROID_KEYSTORE_FILE` / `ANDROID_KEYSTORE_PASSWORD` /
+  `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD` 环境变量后使用正式签名。
+  GitHub Actions 仅在发布 Release 时触发构建（见 `.github/workflows/android-build.yml`）：
+  仓库 Secrets 配好 `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` /
+  `ANDROID_KEY_PASSWORD` 后工作流会自动解码并启用正式签名，产物按 ABI 命名上传到该 Release 与 Actions Artifacts，
+  同时附带 `mapping.txt` 供崩溃堆栈回查。
 
 ## Credits
 
@@ -450,7 +484,7 @@ App 的构建与运行依赖以下开源项目与资源，谨向各作者与社�
 | --- | --- | --- |
 | [Kotlin](https://kotlinlang.org/) / [Kotlin Multiplatform](https://kotlinlang.org/docs/multiplatform.html) | 语言与跨平台源集（`commonMain` / `androidMain` / `desktopMain` / `jvmCommonMain`） | Apache-2.0 |
 | [Compose Multiplatform](https://www.jetbrains.com/lp/compose-multiplatform/) | 全部界面代码（Android 与桌面共用同一份） | Apache-2.0 |
-| [MIUIX](https://github.com/compose-miuix-ui/miuix) | HyperOS 设计语言的组件与图标（`miuix-ui` / `miuix-icons` / `miuix-preference`） | Apache-2.0 |
+| [MIUIX](https://github.com/compose-miuix-ui/miuix) | HyperOS 设计语言的组件与图标（`miuix-ui` / `miuix-icons-symbol` / `miuix-glass`） | Apache-2.0 |
 | [Updater-KMP](https://github.com/YuKongA/Updater-KMP) | 主题与配色方案（直接用 MIUIX 明暗色板）、部分组件与按钮的设计、本机机型信息的读法（`Build` + `SystemProperties`） | Apache-2.0 |
 | [Ktor Client](https://ktor.io/) | v3 JSON 与 OTA 接口请求（Android 用 OkHttp、桌面用 CIO 引擎） | Apache-2.0 |
 | [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) | v3 JSON 反序列化与 OTA 表单序列化 | Apache-2.0 |

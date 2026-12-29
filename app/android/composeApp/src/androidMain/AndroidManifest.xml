@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- miuix-glass 依赖 miuix-blur，后者 AAR 声明 minSdk 33；
+         本项目 minSdk 26，这里放行。API 33 以下玻璃退化为不透明表面。 -->
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
+
     <!-- 数据来自 https://api.miuier.com/api/v3（与 web 端同一个接口） -->
     <uses-permission android:name="android.permission.INTERNET" />
 

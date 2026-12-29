@@ -38,6 +38,27 @@ function beijingNowIso(date = new Date()) {
     + `.${String(bj.getUTCMilliseconds()).padStart(3, '0')}+08:00`
 }
 
+/** 写 JSON；除 generatedAt 外内容未变化时跳过写入，保留旧时间戳避免无意义改动 */
+async function writeJsonStable(file, data) {
+  let existing = null
+  try {
+    existing = JSON.parse(await readFile(file, 'utf-8'))
+  } catch {
+    existing = null
+  }
+  if (existing && typeof existing === 'object' && !Array.isArray(existing)
+      && data && typeof data === 'object' && !Array.isArray(data)) {
+    if ('generatedAt' in existing && 'generatedAt' in data) {
+      const normalized = { ...data, generatedAt: existing.generatedAt }
+      if (JSON.stringify(normalized) === JSON.stringify(existing)) return false
+    } else if (JSON.stringify(data) === JSON.stringify(existing)) {
+      return false
+    }
+  }
+  await writeFile(file, JSON.stringify(data, null, 2), 'utf-8')
+  return true
+}
+
 // 品牌优先排序：Xiaomi > REDMI > POCO
 const brandOrder = { xiaomi: 0, redmi: 1, poco: 2 }
 const primaryBrand = (b) => {
@@ -294,7 +315,7 @@ async function generateIndex() {
       recentRoms: recent.length,
       recent,
     }
-    await writeFile(STATS_FILE, JSON.stringify(stats, null, 2), 'utf-8')
+    await writeJsonStable(STATS_FILE, stats)
     console.log(`Generated stats (${recent.length} ROMs updated since ${sinceStr}) -> ${STATS_FILE}`)
 
     // ---- 生成按 OS 大版本拆分的 ROM 列表 ----
@@ -348,17 +369,13 @@ async function generateIndex() {
       }
     }
 
-    await writeFile(
-      RELEASES_INDEX_FILE,
-      JSON.stringify({
-        generatedAt: beijingNowIso(now),
-        minDate,
-        maxDate,
-        totalRoms: releaseRoms,
-        years,
-      }, null, 2),
-      'utf-8'
-    )
+    await writeJsonStable(RELEASES_INDEX_FILE, {
+      generatedAt: beijingNowIso(now),
+      minDate,
+      maxDate,
+      totalRoms: releaseRoms,
+      years,
+    })
     console.log(`Generated release index (${years.length} years, ${releaseRoms} ROMs, ${minDate} ~ ${maxDate}) -> ${RELEASES_INDEX_FILE}`)
   } catch (e) {
     console.error('Failed to generate index:', e.message)

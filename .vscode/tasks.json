@@ -47,6 +47,15 @@
 			"problemMatcher": []
 		},
 		{
+			"label": "run-mutRss",
+			"type": "shell",
+			"command": "python3",
+			"args": ["${workspaceFolder}/data/scripts/mut_rss.py"],
+			"group": "build",
+			"presentation": { "reveal": "always", "panel": "new" },
+			"problemMatcher": []
+		},
+		{
 			"label": "run-mgcFastboot",
 			"type": "shell",
 			"command": "python3",
@@ -91,6 +100,7 @@
 				"run-otaFull",
 				"run-backfillXmsDates",
 				"run-xfuFull",
+				"run-mutRss",
 				"run-mgcFastboot",
 				"run-getCurrentFastboot",
 				"run-AndroidSecurityPatch",

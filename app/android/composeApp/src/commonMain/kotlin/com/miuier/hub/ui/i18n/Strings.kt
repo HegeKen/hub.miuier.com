@@ -91,8 +91,6 @@ data class Strings(
     val systemVersion: String,
     val androidVersion: String,
     val runtimeVersion: String,
-    val myDeviceFound: String,
-    val myDeviceSummary: String,
 
     // —— 应用更新（XMS / SOTA）——
     val xms: String,

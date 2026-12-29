@@ -5,6 +5,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -21,10 +24,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import com.miuier.hub.data.AppLang
 import com.miuier.hub.platform.LocalDevice
 import com.miuier.hub.platform.PlatformBackHandler
@@ -41,27 +47,26 @@ import com.miuier.hub.ui.screens.XmsAppDetailScreen
 import com.miuier.hub.ui.screens.XmsDeviceScreen
 import com.miuier.hub.ui.screens.XmsScreen
 import com.miuier.hub.ui.theme.AppTheme
+import com.miuier.hub.ui.theme.HubIcons
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.FabPosition
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.ChevronForward
-import top.yukonga.miuix.kmp.icon.extended.Folder
-import top.yukonga.miuix.kmp.icon.extended.Home
-import top.yukonga.miuix.kmp.icon.extended.Phone
-import top.yukonga.miuix.kmp.icon.extended.SearchDevice
-import top.yukonga.miuix.kmp.icon.extended.Settings
-import top.yukonga.miuix.kmp.icon.extended.Update
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.glass.GlassNavigationRail
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
+import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.roundToInt
 
 @Composable
 fun App(
@@ -89,8 +94,11 @@ fun App(
         CompositionLocalProvider(
             LocalLayoutDirection provides if (app.lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
         ) {
-            // 系统返回：有上层就返回，根页面交还系统（退出）
-            PlatformBackHandler(enabled = app.canGoBack) { app.back() }
+            // 系统返回：搜索浮层先收起；有上层就返回，根页面交还系统（退出）。
+            // 玻璃浮层自己也会处理返回，但根页面上它若没接住，这里兜底不让 App 直接退出。
+            PlatformBackHandler(enabled = app.searchExpanded || app.canGoBack) {
+                if (app.searchExpanded) app.searchExpanded = false else app.back()
+            }
 
             // 大标题顶部栏的滚动行为：各页面的列表都通过 nestedScroll 把滚动喂给它
             val scrollBehavior = MiuixScrollBehavior()
@@ -113,141 +121,237 @@ fun App(
                 is Screen.XmsDevice -> screen.title
             }
 
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = title,
-                        // 大标题与小标题同文案：展开时是大字，往上滚就收进栏里
-                        largeTitle = title,
-                        scrollBehavior = scrollBehavior,
-                        navigationIcon = {
-                            if (app.canGoBack) {
-                                IconButton(onClick = { app.back() }) {
-                                    Icon(
-                                        imageVector = MiuixIcons.Demibold.Back,
-                                        contentDescription = l10n.strings.back,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-                        },
-                    )
-                },
-                bottomBar = {
-                    // 「本机信息」是条件项：本机机型不在 hub 名单里时底栏就是原来的四项
-                    FloatingNavigationBar {
-                        app.rootScreens.forEach { screen ->
-                            val (icon, label) = tabAppearance(screen, app)
-                            FloatingNavigationBarItem(
-                                selected = app.activeRoot == screen,
-                                onClick = { app.selectRoot(screen) },
-                                icon = icon,
-                                label = label,
-                            )
+            // 玻璃表面的背景采样源：记录内容层（含不透明底色、不含顶栏 / 底栏本身），
+            // 顶栏、底栏和悬浮按钮都从这里取背景做模糊与折射。
+            val backdrop = rememberLayerBackdrop()
+
+            // 搜索浮层：只有列表类页面有；文案同时作为顶栏搜索按钮的无障碍描述
+            val searchLabel = when (val screen = app.current) {
+                Screen.Devices -> l10n.strings.searchDevice
+                is Screen.OsRoms -> l10n.strings.searchRom
+                Screen.Xms -> l10n.strings.xmsSearchPlaceholder
+                else -> null
+            }
+            // 展开时整条顶栏淡出（与 MIUIX 官方示例一致：浮层接管顶部渐变模糊）
+            val searchBarAlpha = rememberGlassSearchBarAlpha(app.searchExpanded)
+            // 切页时收起搜索浮层，避免浮层状态留在别的页面
+            LaunchedEffect(app.current) { app.searchExpanded = false }
+
+            // 平板 / 宽屏用悬浮玻璃侧栏（GlassNavigationRail）替代底栏，窄屏仍用底栏。
+            // 侧栏展开时通过 layout 从起始边为页面让出面板宽度，收起后页面恢复全宽。
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MiuixTheme.colorScheme.surface),
+            ) {
+                val useRail = maxWidth >= 600.dp
+                val railState = rememberGlassNavigationRailState(initialExpanded = true)
+                val railScreens = app.rootScreens
+                val railSelectedIndex = railScreens.indexOf(app.activeRoot).coerceAtLeast(0)
+                // 仅给顶栏和页面内容让出侧栏宽度；layerBackdrop 所在的内容背景层必须保持全屏不偏移，
+                // 否则玻璃侧栏采样不到完整背景，右边缘会出现一条亮色异常带。
+                val railInsetModifier = if (useRail) {
+                    Modifier.layout { measurable, constraints ->
+                        val railWidth =
+                            GlassNavigationRailDefaults.Margin + GlassNavigationRailDefaults.ExpandedWidth
+                        val inset = (railWidth.toPx() * railState.progress).roundToInt()
+                        val placeable = measurable.measure(constraints.offset(horizontal = -inset))
+                        layout(constraints.maxWidth, placeable.height) {
+                            placeable.placeRelative(inset, 0)
                         }
-                    }
-                },
-                floatingActionButton = {
-                    // 向下滑时从下方滑出屏幕，向上滑再回来
-                    AnimatedVisibility(
-                        visible = fabVisible,
-                        enter = fadeIn() + slideInVertically { it },
-                        exit = fadeOut() + slideOutVertically { it },
-                    ) {
-                        FloatingActionButton(
-                            onClick = {
-                                val state = app.listState ?: return@FloatingActionButton
-                                scope.launch { state.animateScrollToItem(0) }
-                            },
-                        ) {
-                            Icon(
-                                // 没有 ArrowUp 字形，把 ChevronForward 转 90° 当作向上箭头，
-                                // 和展开/收起用的是同一套视觉语言
-                                imageVector = MiuixIcons.Demibold.ChevronForward,
-                                contentDescription = l10n.strings.backToTop,
-                                modifier = Modifier.size(22.dp).rotate(-90f),
-                                tint = MiuixTheme.colorScheme.onPrimary,
-                            )
-                        }
-                    }
-                },
-                floatingActionButtonPosition = FabPosition.End,
-                modifier = Modifier.fillMaxSize(),
-            ) { padding ->
-                val screens = app.rootScreens
-                // 当前页在底栏里的位置；-1 表示它不是根页面（详情页，或本机机型还没落进名单）
-                val rootIndex = screens.indexOf(app.current)
-
-                // 详情页这类非根页面横滑没有明确目标，误滑反而会丢掉当前页，所以单独铺满。
-                // 判断依据是「当前页在不在底栏里」而不是 canGoBack：冷启动直接落在详情页时
-                // 栈里只有一页、canGoBack 是 false，但照样不该挂 Pager。
-                if (app.canGoBack || rootIndex < 0) {
-                    when (val screen = app.current) {
-                        is Screen.DeviceDetail ->
-                            DeviceDetailScreen(app, screen.code, padding, scrollBehavior)
-
-                        is Screen.OsRoms -> OsRomsScreen(app, screen.os, padding, scrollBehavior)
-
-                        is Screen.XmsAppDetail ->
-                            XmsAppDetailScreen(app, screen.pkg, padding, scrollBehavior)
-
-                        is Screen.XmsDevice ->
-                            XmsDeviceScreen(app, screen.device, padding, scrollBehavior)
-                        else -> RootScreenContent(screen, app, padding, scrollBehavior)
                     }
                 } else {
-                    // 根页面之间用 Pager：左右滑动跟手、来回都带过渡动画，
-                    // 并且顺手把左右相邻各一页预先组合好（beyondViewportPageCount），
-                    // 滑过去的时候数据和布局都已经就位，不会先白一下再填。
-                    val pagerState = rememberPagerState(initialPage = rootIndex) { screens.size }
+                    Modifier
+                }
 
-                    // 正在往哪一页滚（-1 = 没有程序触发的滚动在跑）。
-                    // 手点底栏点得快时，上一个动画还没落定就被取消，途中会经过中间页；
-                    // 那些中间页不能回写 activeRoot，否则它会跟新目标互相打架，
-                    // 表现就是「连点两下，最后停在半路或者弹回原来的页」。
-                    var pendingPage by remember { mutableIntStateOf(-1) }
-
-                    // 点底栏 → 带动画滚到对应页
-                    LaunchedEffect(rootIndex) {
-                        if (pagerState.currentPage == rootIndex) return@LaunchedEffect
-                        pendingPage = rootIndex
-                        try {
-                            pagerState.animateScrollToPage(rootIndex)
-                        } finally {
-                            // 被下一次点击取消时也会走到这里；只有目标还是自己设的那个才清，
-                            // 否则会把新一次点击刚设下的目标一起抹掉，闸门就白设了
-                            if (pendingPage == rootIndex) pendingPage = -1
-                        }
-                    }
-                    // 滑动的结果 → 回写导航状态，底栏高亮 / 标题 / 悬浮按钮都跟着走。
-                    // 这里没用 snapshotFlow：无头渲染时它会跨线程读快照，
-                    // Compose 会抛 multithreaded access to SnapshotStateObserver（见 ScrollToTop.kt）。
-                    LaunchedEffect(pagerState.currentPage, pendingPage) {
-                        if (pendingPage >= 0) return@LaunchedEffect
-                        val screen = app.rootScreens.getOrNull(pagerState.currentPage)
-                            ?: return@LaunchedEffect
-                        if (screen != app.activeRoot) app.selectRoot(screen)
-                    }
-
-                    HorizontalPager(
-                        state = pagerState,
-                        beyondViewportPageCount = 1,
-                        // 用页面自己的 key：本机机型是名单拉回来之后才插进底栏的，
-                        // 有了 key，插进来之后 Pager 还认得出当前页是哪一个，不会整体错位。
-                        // 注意必须是能存进 Bundle 的类型 —— 直接给 Screen 会崩在
-                        // SaveableStateProvider（Android 侧只收基本类型/String/Parcelable）。
-                        key = { page -> screens.getOrNull(page)?.pagerKey() ?: "page-$page" },
-                        modifier = Modifier.fillMaxSize(),
-                    ) { page ->
-                        val screen = screens.getOrNull(page) ?: return@HorizontalPager
-                        // 只有正在显示的那一页才去注册列表状态：
-                        // 预加载的邻页也在组合、也在注册，不区分的话「回到顶部」会认错列表
-                        CompositionLocalProvider(
-                            LocalPageActive provides (page == pagerState.currentPage),
+                Scaffold(
+                    topBar = {
+                        Box(
+                            Modifier
+                                .then(railInsetModifier)
+                                .graphicsLayer { alpha = searchBarAlpha.value },
                         ) {
-                            RootScreenContent(screen, app, padding, scrollBehavior)
+                            GlassTopAppBar(
+                                title = title,
+                                // 大标题与小标题同文案：展开时是大字，往上滚就收进栏里
+                                largeTitle = title,
+                                scrollBehavior = scrollBehavior,
+                                backdrop = backdrop,
+                                // 侧栏收起时胶囊落在顶栏中央，标题让位给胶囊
+                                titleAlpha = { if (useRail) railState.progress else 1f },
+                                navigationIcon = {
+                                    // 搜索浮层展开时顶栏已淡出，按钮不能再响应点击
+                                    if (app.canGoBack && !app.searchExpanded) {
+                                        GlassIconButton(onClick = { app.back() }) {
+                                            Icon(
+                                                imageVector = HubIcons.Back,
+                                                contentDescription = l10n.strings.back,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                    }
+                                },
+                                actions = {
+                                    if (searchLabel != null && !app.searchExpanded) {
+                                        GlassIconButton(onClick = { app.searchExpanded = true }) {
+                                            Icon(
+                                                imageVector = HubIcons.Search,
+                                                contentDescription = searchLabel,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    },
+                    bottomBar = {
+                        if (!useRail) {
+                            // 「本机信息」是条件项：本机机型不在 hub 名单里时底栏就是原来的四项
+                            GlassNavigationBar(
+                                items = railScreens.map { screen ->
+                                    val (icon, label) = tabAppearance(screen, app)
+                                    // 只画图标：底栏最多五项，德语 / 俄语这类长文案在胶囊里会折成两行，
+                                    // 甚至把单词从中间断开；标签只作为无障碍描述。
+                                    GlassNavigationItem(icon = icon, contentDescription = label)
+                                },
+                                // 详情页不属于底栏任何一项，此时保持高亮在进入详情前的那个 tab
+                                selectedIndex = railSelectedIndex,
+                                onSelect = { index -> railScreens.getOrNull(index)?.let(app::selectRoot) },
+                                backdrop = backdrop,
+                                modifier = Modifier.padding(horizontal = 24.dp),
+                            )
+                        }
+                    },
+                    floatingActionButton = {
+                        // 向下滑时从下方滑出屏幕，向上滑再回来
+                        AnimatedVisibility(
+                            visible = fabVisible,
+                            enter = fadeIn() + slideInVertically { it },
+                            exit = fadeOut() + slideOutVertically { it },
+                        ) {
+                            GlassFloatingActionButton(
+                                onClick = {
+                                    val state = app.listState ?: return@GlassFloatingActionButton
+                                    scope.launch { state.animateScrollToItem(0) }
+                                },
+                                backdrop = backdrop,
+                            ) {
+                                Icon(
+                                    // 没有 ArrowUp 字形，把 ChevronForward 转 90° 当作向上箭头，
+                                    // 和展开/收起用的是同一套视觉语言
+                                    imageVector = HubIcons.ChevronForward,
+                                    contentDescription = l10n.strings.backToTop,
+                                    modifier = Modifier.size(22.dp).rotate(-90f),
+                                    tint = MiuixTheme.colorScheme.onPrimary,
+                                )
+                            }
+                        }
+                    },
+                    floatingActionButtonPosition = FabPosition.End,
+                    modifier = Modifier.fillMaxSize(),
+                ) { padding ->
+                    // 内容层自成一层「背景」：玻璃表面只采样它，不会把自己的材质算进去。
+                    // 用 surface 而不是 background —— Miuix Scaffold 默认的 containerColor 就是 surface，
+                    // 顶栏背景带的渐变也按 surface 取色，换色会看出色差。
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(backdrop)
+                            .background(MiuixTheme.colorScheme.surface),
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize().then(railInsetModifier)) {
+                            val screens = app.rootScreens
+                            // 当前页在底栏里的位置；-1 表示它不是根页面（详情页，或本机机型还没落进名单）
+                            val rootIndex = screens.indexOf(app.current)
+
+                            // 详情页这类非根页面横滑没有明确目标，误滑反而会丢掉当前页，所以单独铺满。
+                            // 判断依据是「当前页在不在底栏里」而不是 canGoBack：冷启动直接落在详情页时
+                            // 栈里只有一页、canGoBack 是 false，但照样不该挂 Pager。
+                            if (app.canGoBack || rootIndex < 0) {
+                                when (val screen = app.current) {
+                                    is Screen.DeviceDetail ->
+                                        DeviceDetailScreen(app, screen.code, padding, scrollBehavior)
+
+                                    is Screen.OsRoms -> OsRomsScreen(app, screen.os, padding, scrollBehavior)
+
+                                    is Screen.XmsAppDetail ->
+                                        XmsAppDetailScreen(app, screen.pkg, padding, scrollBehavior)
+
+                                    is Screen.XmsDevice ->
+                                        XmsDeviceScreen(app, screen.device, padding, scrollBehavior)
+                                    else -> RootScreenContent(screen, app, padding, scrollBehavior)
+                                }
+                            } else {
+                                // 根页面之间用 Pager：左右滑动跟手、来回都带过渡动画，
+                                // 并且顺手把左右相邻各一页预先组合好（beyondViewportPageCount），
+                                // 滑过去的时候数据和布局都已经就位，不会先白一下再填。
+                                val pagerState = rememberPagerState(initialPage = rootIndex) { screens.size }
+
+                                // 正在往哪一页滚（-1 = 没有程序触发的滚动在跑）。
+                                // 手点底栏点得快时，上一个动画还没落定就被取消，途中会经过中间页；
+                                // 那些中间页不能回写 activeRoot，否则它会跟新目标互相打架，
+                                // 表现就是「连点两下，最后停在半路或者弹回原来的页」。
+                                var pendingPage by remember { mutableIntStateOf(-1) }
+
+                                // 点底栏 → 带动画滚到对应页
+                                LaunchedEffect(rootIndex) {
+                                    if (pagerState.currentPage == rootIndex) return@LaunchedEffect
+                                    pendingPage = rootIndex
+                                    try {
+                                        pagerState.animateScrollToPage(rootIndex)
+                                    } finally {
+                                        // 被下一次点击取消时也会走到这里；只有目标还是自己设的那个才清，
+                                        // 否则会把新一次点击刚设下的目标一起抹掉，闸门就白设了
+                                        if (pendingPage == rootIndex) pendingPage = -1
+                                    }
+                                }
+                                // 滑动的结果 → 回写导航状态，底栏高亮 / 标题 / 悬浮按钮都跟着走。
+                                // 这里没用 snapshotFlow：无头渲染时它会跨线程读快照，
+                                // Compose 会抛 multithreaded access to SnapshotStateObserver（见 ScrollToTop.kt）。
+                                LaunchedEffect(pagerState.currentPage, pendingPage) {
+                                    if (pendingPage >= 0) return@LaunchedEffect
+                                    val screen = app.rootScreens.getOrNull(pagerState.currentPage)
+                                        ?: return@LaunchedEffect
+                                    if (screen != app.activeRoot) app.selectRoot(screen)
+                                }
+
+                                HorizontalPager(
+                                    state = pagerState,
+                                    beyondViewportPageCount = 1,
+                                    // 用页面自己的 key：本机机型是名单拉回来之后才插进底栏的，
+                                    // 有了 key，插进来之后 Pager 还认得出当前页是哪一个，不会整体错位。
+                                    // 注意必须是能存进 Bundle 的类型 —— 直接给 Screen 会崩在
+                                    // SaveableStateProvider（Android 侧只收基本类型/String/Parcelable）。
+                                    key = { page -> screens.getOrNull(page)?.pagerKey() ?: "page-$page" },
+                                    modifier = Modifier.fillMaxSize(),
+                                ) { page ->
+                                    val screen = screens.getOrNull(page) ?: return@HorizontalPager
+                                    // 只有正在显示的那一页才去注册列表状态：
+                                    // 预加载的邻页也在组合、也在注册，不区分的话「回到顶部」会认错列表
+                                    CompositionLocalProvider(
+                                        LocalPageActive provides (page == pagerState.currentPage),
+                                    ) {
+                                        RootScreenContent(screen, app, padding, scrollBehavior)
+                                    }
+                                }
+                            }
                         }
                     }
+                }
+
+                if (useRail) {
+                    GlassNavigationRail(
+                        items = railScreens.map { screen ->
+                            val (icon, label) = tabAppearance(screen, app)
+                            GlassNavigationItem(icon = icon, label = label)
+                        },
+                        selectedIndex = railSelectedIndex,
+                        onSelect = { index -> railScreens.getOrNull(index)?.let(app::selectRoot) },
+                        backdrop = backdrop,
+                        state = railState,
+                        expandedWidth = GlassNavigationRailDefaults.ExpandedWidth,
+                    )
                 }
             }
         }
@@ -290,15 +394,22 @@ private fun RootScreenContent(
     }
 }
 
-/** 底栏每一项的图标与文案。`FloatingNavigationBarItem` 只画图标，label 仅作为无障碍描述 */
+/** 导航每一项的图标与文案。底栏只画图标（label 仅作无障碍描述），侧栏同时显示图标与文字 */
 private fun tabAppearance(screen: Screen, app: HubAppState): Pair<ImageVector, String> {
     val strings = app.strings
     return when (screen) {
-        Screen.Home -> MiuixIcons.Demibold.Home to strings.home
-        Screen.Devices -> MiuixIcons.Demibold.Phone to strings.devices
-        Screen.MyDevice -> MiuixIcons.Demibold.SearchDevice to strings.myDevice
-        Screen.Roms -> MiuixIcons.Demibold.Folder to strings.roms
-        Screen.Xms -> MiuixIcons.Demibold.Update to strings.xms
-        else -> MiuixIcons.Demibold.Settings to strings.settings
+        Screen.Home -> HubIcons.HomeScreen to strings.home
+        Screen.Devices -> HubIcons.Device to strings.devices
+        Screen.MyDevice -> myDeviceIcon(app) to strings.myDevice
+        Screen.Roms -> HubIcons.Folder to strings.roms
+        Screen.Xms -> HubIcons.Update to strings.xms
+        else -> HubIcons.Settings to strings.settings
     }
+}
+
+/** 「本机信息」按本机设备类型匹配对应图标：手机 / 折叠屏 / 平板 */
+private fun myDeviceIcon(app: HubAppState): ImageVector = when (app.local?.deviceType) {
+    LocalDevice.TYPE_FOLD -> HubIcons.FoldingScreenMyDevice
+    LocalDevice.TYPE_PAD -> HubIcons.PadDevice
+    else -> HubIcons.MyDevice
 }

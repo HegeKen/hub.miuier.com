@@ -20,11 +20,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.miuier.hub.ui.i18n.Strings
 import com.miuier.hub.ui.i18n.fill
+import com.miuier.hub.ui.theme.HubIcons
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ChevronForward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 圆角小标签：区域 / 分支 / Android 版本用它 */
@@ -94,7 +93,7 @@ fun DeviceCard(
             }
             Spacer(Modifier.width(8.dp))
             Icon(
-                imageVector = MiuixIcons.Demibold.ChevronForward,
+                imageVector = HubIcons.ChevronForward,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 // onSurfaceVariantActions 是 MIUIX 给「列表右箭头」的角色色，

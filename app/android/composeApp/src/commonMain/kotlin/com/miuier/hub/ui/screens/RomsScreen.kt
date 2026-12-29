@@ -25,11 +25,10 @@ import com.miuier.hub.Screen
 import com.miuier.hub.ui.components.AsyncContent
 import com.miuier.hub.ui.components.Tag
 import com.miuier.hub.ui.components.rememberAsync
+import com.miuier.hub.ui.theme.HubIcons
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ChevronForward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 刷机包首页：按系统大版本（OS4 / OS3 / OS2 / OS1…）分组 */
@@ -82,7 +81,7 @@ fun RomsScreen(app: HubAppState, contentPadding: PaddingValues, scrollBehavior: 
                         }
                         Spacer(Modifier.size(8.dp))
                         Icon(
-                            imageVector = MiuixIcons.Demibold.ChevronForward,
+                            imageVector = HubIcons.ChevronForward,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,

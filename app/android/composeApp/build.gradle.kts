@@ -10,9 +10,9 @@ plugins {
 }
 
 // ── 版本号 ────────────────────────────────────────────────────────────────
-// 状态只有一个：app/android/version.properties 里的 versionCode。
-// versionName 按约定拼成 0.1.<versionCode>，所以自增 versionCode 时两个一起走。
-// CI 上手动填了 version_code / version_name 时用 -P 覆盖（见 .github/workflows/android-build.yml）。
+// 状态都在 app/android/version.properties 里：versionName 是语义化版本号（发版时手动改），
+// versionCode 是单调递增的整数（发版前用 bumpVersion 自增）。
+// 本地或 CI 上可用 -PversionCode / -PversionName 临时覆盖。
 val versionPropsFile = rootProject.file("version.properties")
 val versionProps = Properties().apply {
     versionPropsFile.inputStream().use { stream -> load(stream) }
@@ -21,18 +21,22 @@ val fileVersionCode = versionProps.getProperty("versionCode")
     ?.trim()
     ?.toIntOrNull()
     ?: error("${versionPropsFile.path} 里的 versionCode 缺失或不是整数")
+val fileVersionName = versionProps.getProperty("versionName")
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: error("${versionPropsFile.path} 里的 versionName 缺失")
 
 val effectiveVersionCode = providers.gradleProperty("versionCode").orNull?.trim()?.toIntOrNull()
     ?: fileVersionCode
 val effectiveVersionName = providers.gradleProperty("versionName").orNull?.trim()
     ?.takeIf { it.isNotEmpty() }
-    ?: "0.1.$effectiveVersionCode"
+    ?: fileVersionName
 
 // 自增 versionCode。刻意不做成每次构建自动 +1 —— 那样本地随便编一次也会把号吃掉，
 // 而且 CI 与本地会各涨一份，数字就乱了。发版前显式跑一次、连同代码一起提交。
 tasks.register("bumpVersion") {
     group = "versioning"
-    description = "把 version.properties 里的 versionCode 自增 1（versionName 随之变成 0.1.<新值>）"
+    description = "把 version.properties 里的 versionCode 自增 1（versionName 保持不变，发版时手动改）"
     doLast {
         val next = fileVersionCode + 1
         val text = versionPropsFile.readText()
@@ -42,12 +46,12 @@ tasks.register("bumpVersion") {
         )
         check(bumped != text) { "${versionPropsFile.name} 里没找到 versionCode 那一行" }
         versionPropsFile.writeText(bumped)
-        println("versionCode $fileVersionCode → $next，versionName 变成 0.1.$next（记得提交 ${versionPropsFile.name}）")
+        println("versionCode $fileVersionCode → $next，versionName 保持 $fileVersionName（记得提交 ${versionPropsFile.name}）")
     }
 }
 
 // 把最终生效的版本号落盘，供 CI 命名产物 / 打 tag。
-// 由构建自己产出，workflow 里就不用再抄一遍「0.1.<versionCode>」这条规则。
+// 由构建自己产出，workflow 里就不用再抄一遍 version.properties 的读取规则。
 val writeResolvedVersion = tasks.register("writeResolvedVersion") {
     val outFile = layout.buildDirectory.file("resolved-version.txt")
     // 版本来自这两个地方：文件里的 versionCode + 命令行覆盖值。
@@ -92,11 +96,14 @@ kotlin {
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.ui)
-            // MIUIX 已经传递依赖 compose foundation 1.12.0 与 material3-window-size-class，
+            // MIUIX 已经传递依赖 compose foundation 1.13.0 与 material3-window-size-class，
             // 不需要再显式声明 material3。
             implementation(libs.miuix.ui)
-            implementation(libs.miuix.icons)
-            implementation(libs.miuix.preference)
+            implementation(libs.miuix.icons.symbol)
+            // 玻璃表面（顶栏 / 导航栏 / 悬浮按钮 / 设置页下拉 …）。Android 端 minSdk 24，
+            // 但它依赖的 miuix-blur 声明 minSdk 33，清单里用 tools:overrideLibrary 放行；
+            // API 33 以下玻璃退化为不透明表面。
+            implementation(libs.miuix.glass)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
@@ -120,20 +127,52 @@ kotlin {
 android {
     namespace = "com.miuier.hub"
     compileSdk = libs.versions.androidCompileSdk.get().toInt()
+    // Compose 1.13 要求 >= 37.1；minor 单独给，compileSdk 仍是整数主版本
+    compileSdkMinor = libs.versions.androidCompileSdkMinor.get().toInt()
 
     defaultConfig {
         applicationId = "com.miuier.hub"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        // 自增版本号，来源见文件顶部：version.properties 的 versionCode + 约定前缀 0.1
+        // 版本号来源见文件顶部：version.properties 的 versionName / versionCode
         versionCode = effectiveVersionCode
         versionName = effectiveVersionName
     }
 
+    // 未提供发布签名环境变量时退回 debug 签名，保证 CI 产物可直接安装
+    val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_FILE").orNull
+    signingConfigs {
+        if (!releaseKeystore.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+                keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+            }
+        }
+    }
+
     buildTypes {
         getByName("release") {
-            // 骨架阶段先不开混淆，等接完真实数据再开
-            isMinifyEnabled = false
+            // R8 混淆压缩 + 资源收缩
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
+        }
+    }
+
+    // 按 ABI 分离：每个 ABI 单独出一个 APK，避免整包携带多套 so
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a")
+            isUniversalApk = false
         }
     }
 

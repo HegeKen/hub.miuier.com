@@ -1,6 +1,5 @@
 package com.miuier.hub.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,16 +16,12 @@ import com.miuier.hub.data.DeviceSummary
 import com.miuier.hub.platform.LocalDevice
 import com.miuier.hub.ui.components.DeviceThumbnail
 import com.miuier.hub.ui.components.MetaRow
-import com.miuier.hub.ui.components.StatusCard
 import com.miuier.hub.ui.components.Tag
 import com.miuier.hub.ui.i18n.UiText
-import com.miuier.hub.ui.i18n.fill
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -61,73 +56,61 @@ fun MyDeviceScreen(app: HubAppState, contentPadding: PaddingValues, scrollBehavi
 private fun MyDeviceCard(local: LocalDevice, summary: DeviceSummary, l10n: UiText) {
     val strings = l10n.strings
 
-    Column(
+    Card(
+        onClick = null,
+        insideMargin = PaddingValues(16.dp),
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // 状态条：借用 Updater-KMP 登录状态卡的形态（图标 + 标题 + 说明的整块底色）
-        StatusCard(
-            icon = MiuixIcons.Demibold.Ok,
-            title = strings.myDeviceFound,
-            summary = strings.myDeviceSummary.fill("count" to summary.romCount),
-        )
-
-        Card(
-            onClick = null,
-            insideMargin = PaddingValues(16.dp),
+        Row(
             modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DeviceThumbnail(
-                    device = summary.device,
-                    brand = summary.brand.firstOrNull(),
-                    contentDescription = summary.name.pick(l10n.dataLang),
-                )
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = summary.name.pick(l10n.dataLang),
-                            style = MiuixTheme.textStyles.title3,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Tag(
-                            text = strings.thisDevice,
-                            container = MiuixTheme.colorScheme.primaryContainer,
-                            content = MiuixTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    // 本机拿到的营销名 / 硬件型号：hub 的机型名是站点译名，
-                    // 这里补上「这台机器自己报的名字」，对不上时一眼能看出来
+            DeviceThumbnail(
+                device = summary.device,
+                brand = summary.brand.firstOrNull(),
+                contentDescription = summary.name.pick(l10n.dataLang),
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = listOf(local.displayName, local.codeName)
-                            .filter { it.isNotBlank() }
-                            .distinct()
-                            .joinToString(" · "),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        text = summary.name.pick(l10n.dataLang),
+                        style = MiuixTheme.textStyles.title3,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Tag(
+                        text = strings.thisDevice,
+                        container = MiuixTheme.colorScheme.primaryContainer,
+                        content = MiuixTheme.colorScheme.onPrimaryContainer,
                     )
                 }
+                Spacer(Modifier.height(3.dp))
+                // 本机拿到的营销名 / 硬件型号：hub 的机型名是站点译名，
+                // 这里补上「这台机器自己报的名字」，对不上时一眼能看出来
+                Text(
+                    text = listOf(local.displayName, local.codeName)
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .joinToString(" · "),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
             }
-
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
-            Spacer(Modifier.height(6.dp))
-
-            // 标签列留宽一点：本机这些词条（系统版本 / Android 版本）比「设备代号」长
-            MetaRow(strings.systemVersion, local.incremental, labelWidth = 92.dp)
-            MetaRow(strings.androidVersion, local.androidVersion, labelWidth = 92.dp)
-            if (local.rustVersion.isNotBlank()) {
-                MetaRow(strings.runtimeVersion, local.rustVersion, labelWidth = 92.dp)
-            }
-            MetaRow(strings.deviceCode, summary.device, labelWidth = 92.dp)
-            MetaRow(strings.brand, summary.brand.joinToString(" / "), labelWidth = 92.dp)
-            MetaRow(strings.supports, summary.supports.joinToString(", "), labelWidth = 92.dp)
         }
+
+        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+        Spacer(Modifier.height(6.dp))
+
+        // 标签列留宽一点：本机这些词条（系统版本 / Android 版本）比「设备代号」长
+        MetaRow(strings.systemVersion, local.incremental, labelWidth = 92.dp)
+        MetaRow(strings.androidVersion, local.androidVersion, labelWidth = 92.dp)
+        if (local.rustVersion.isNotBlank()) {
+            MetaRow(strings.runtimeVersion, local.rustVersion, labelWidth = 92.dp)
+        }
+        MetaRow(strings.deviceCode, summary.device, labelWidth = 92.dp)
+        MetaRow(strings.brand, summary.brand.joinToString(" / "), labelWidth = 92.dp)
+        MetaRow(strings.supports, summary.supports.joinToString(", "), labelWidth = 92.dp)
     }
 }

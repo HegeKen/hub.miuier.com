@@ -9,15 +9,19 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,6 +61,7 @@ import com.miuier.hub.platform.LocalDevice
 import com.miuier.hub.platform.rememberDownloader
 import com.miuier.hub.platform.rememberInstalledApps
 import com.miuier.hub.ui.components.AsyncContent
+import com.miuier.hub.ui.components.LocalPageActive
 import com.miuier.hub.ui.components.Tag
 import com.miuier.hub.ui.components.rememberAsync
 import com.miuier.hub.ui.components.rememberScreenListState
@@ -64,19 +69,18 @@ import com.miuier.hub.ui.formatBytes
 import com.miuier.hub.ui.i18n.UiText
 import com.miuier.hub.ui.i18n.fill
 import com.miuier.hub.ui.regionLabel
+import com.miuier.hub.ui.theme.HubIcons
 import com.miuier.hub.ui.xmsFileVersion
 import com.miuier.hub.ui.xmsTypeLabel
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ChevronForward
-import top.yukonga.miuix.kmp.icon.extended.Download
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -89,33 +93,17 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun XmsScreen(app: HubAppState, contentPadding: PaddingValues, scrollBehavior: ScrollBehavior) {
     val l10n = app.ui
     val listState = rememberScreenListState(app)
+    // 搜索浮层自己的结果列表：和页面列表分开记滚动位置
+    val searchListState = rememberLazyListState()
     val holder = rememberAsync("xmsIndex", onRefresh = app.repo::invalidate) { app.repo.xmsIndex() }
 
     // 本机已安装应用：Android 端才有值，桌面端为空表（不显示「可更新」页签）
     val installed = rememberInstalledApps()
 
-    // 搜索/页签状态放在 AsyncContent 之外，下拉刷新不会把用户的输入清掉
-    var query by remember { mutableStateOf("") }
+    // 页签状态放在 AsyncContent 之外，下拉刷新不会把用户的选择清掉
     var tab by remember { mutableIntStateOf(0) }
 
     AsyncContent(holder, contentPadding, l10n.strings, scrollBehavior) { index ->
-        val q = query.trim().lowercase()
-        val devices = remember(index, q) {
-            index.devices.filter { entry ->
-                q.isBlank() ||
-                    entry.device.lowercase().contains(q) ||
-                    entry.name.zh.lowercase().contains(q) ||
-                    entry.name.en.lowercase().contains(q)
-            }
-        }
-        val apps = remember(index, q) {
-            index.apps.filter { entry ->
-                q.isBlank() ||
-                    entry.pkg.lowercase().contains(q) ||
-                    entry.name.zh.lowercase().contains(q) ||
-                    entry.name.en.lowercase().contains(q)
-            }
-        }
         // 本机装着、且数据里同类别有更高版本的应用
         val updates by produceState(emptyList<XmsUpdate>(), index, installed, app.local?.deviceType) {
             value = findXmsUpdates(
@@ -126,17 +114,6 @@ fun XmsScreen(app: HubAppState, contentPadding: PaddingValues, scrollBehavior: S
             )
         }
         val updatePkgs = remember(updates) { updates.mapTo(HashSet()) { it.entry.pkg } }
-        val visibleUpdates = remember(updates, q) {
-            if (q.isBlank()) {
-                updates
-            } else {
-                updates.filter { update ->
-                    update.entry.pkg.lowercase().contains(q) ||
-                        update.entry.name.zh.lowercase().contains(q) ||
-                        update.entry.name.en.lowercase().contains(q)
-                }
-            }
-        }
         val hasInstalled = installed.isNotEmpty()
         val tabs = buildList {
             add(l10n.strings.xmsByDevice)
@@ -147,128 +124,247 @@ fun XmsScreen(app: HubAppState, contentPadding: PaddingValues, scrollBehavior: S
         }
         val selectedTab = tab.coerceIn(0, tabs.lastIndex)
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .nestedScroll(app.scrollToTop.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item {
-                Text(
-                    text = l10n.strings.xmsSub,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
-                )
-            }
-
-            // 本机有可更新应用时提醒一次，点一下直接跳到「可更新」
-            if (hasInstalled && updates.isNotEmpty() && selectedTab != 2) {
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .nestedScroll(app.scrollToTop.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = contentPadding.calculateTopPadding() + 8.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 item {
-                    Card(
-                        onClick = { tab = 2 },
-                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
+                    Text(
+                        text = l10n.strings.xmsSub,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+                    )
+                }
+
+                // 本机有可更新应用时提醒一次，点一下直接跳到「可更新」
+                if (hasInstalled && updates.isNotEmpty() && selectedTab != 2) {
+                    item {
+                        Card(
+                            onClick = { tab = 2 },
+                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = l10n.strings.xmsUpdateBanner.fill("count" to updates.size),
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Icon(
-                                imageVector = MiuixIcons.Demibold.ChevronForward,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = l10n.strings.xmsUpdateBanner.fill("count" to updates.size),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    imageVector = HubIcons.ChevronForward,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    TabRow(
+                        tabs = tabs,
+                        selectedTabIndex = selectedTab,
+                        onTabSelected = { tab = it },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                item {
+                    val summary = when (selectedTab) {
+                        0 -> l10n.strings.totalDevices.fill("count" to index.devices.size)
+                        1 -> l10n.strings.xmsApps.fill("count" to index.apps.size)
+                        else -> l10n.strings.xmsApps.fill("count" to updates.size)
+                    }
+                    Text(
+                        text = summary,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                    )
+                }
+
+                when (selectedTab) {
+                    0 -> {
+                        if (index.devices.isEmpty()) item { EmptyHint(l10n.strings.xmsEmpty) }
+                        items(index.devices, key = { "device:${it.device}" }) { entry ->
+                            XmsDeviceRow(entry, l10n) {
+                                app.push(
+                                    Screen.XmsDevice(entry.device, nameOf(entry.name, entry.device, l10n)),
+                                )
+                            }
+                        }
+                    }
+
+                    1 -> {
+                        if (index.apps.isEmpty()) item { EmptyHint(l10n.strings.xmsEmpty) }
+                        items(index.apps, key = { "app:${it.pkg}" }) { entry ->
+                            XmsAppRow(entry, l10n, updatable = entry.pkg in updatePkgs) {
+                                app.push(
+                                    Screen.XmsAppDetail(entry.pkg, nameOf(entry.name, entry.pkg, l10n)),
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        if (updates.isEmpty()) {
+                            item { EmptyHint(l10n.strings.xmsNoUpdates) }
+                        }
+                        items(updates, key = { "update:${it.entry.pkg}" }) { update ->
+                            XmsUpdateRow(app.repo, update, l10n) {
+                                app.push(
+                                    Screen.XmsAppDetail(
+                                        update.entry.pkg,
+                                        nameOf(update.entry.name, update.entry.pkg, l10n),
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            item {
-                TextField(
-                    value = query,
-                    onValueChange = { query = it },
+            if (LocalPageActive.current) {
+                GlassSearchOverlay(
+                    expanded = app.searchExpanded,
+                    onDismissRequest = { app.searchExpanded = false },
                     label = l10n.strings.xmsSearchPlaceholder,
-                    useLabelAsPlaceholder = true,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            item {
-                TabRow(
-                    tabs = tabs,
-                    selectedTabIndex = selectedTab,
-                    onTabSelected = { tab = it },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            item {
-                val summary = when (selectedTab) {
-                    0 -> l10n.strings.totalDevices.fill("count" to devices.size)
-                    1 -> l10n.strings.xmsApps.fill("count" to apps.size)
-                    else -> l10n.strings.xmsApps.fill("count" to visibleUpdates.size)
-                }
-                Text(
-                    text = summary,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(start = 4.dp, top = 2.dp),
-                )
-            }
-
-            when (selectedTab) {
-                0 -> {
-                    if (devices.isEmpty()) item { EmptyHint(l10n.strings.xmsEmpty) }
-                    items(devices, key = { "device:${it.device}" }) { entry ->
-                        XmsDeviceRow(entry, l10n) {
-                            app.push(Screen.XmsDevice(entry.device, nameOf(entry.name, entry.device, l10n)))
+                    searchIcon = HubIcons.Search,
+                    closeIcon = HubIcons.Close,
+                    scrollOffset = {
+                        when {
+                            searchListState.layoutInfo.totalItemsCount == 0 -> 0f
+                            searchListState.firstVisibleItemIndex > 0 -> Float.MAX_VALUE
+                            else -> searchListState.firstVisibleItemScrollOffset.toFloat()
+                        }
+                    },
+                ) { input ->
+                    val q = input.trim().lowercase()
+                    // 搜索沿用当前页签的维度：按机型 / 按应用 / 可更新
+                    val devices = remember(index, q) {
+                        index.devices.filter { entry ->
+                            q.isBlank() ||
+                                entry.device.lowercase().contains(q) ||
+                                entry.name.zh.lowercase().contains(q) ||
+                                entry.name.en.lowercase().contains(q)
                         }
                     }
-                }
-
-                1 -> {
-                    if (apps.isEmpty()) item { EmptyHint(l10n.strings.xmsEmpty) }
-                    items(apps, key = { "app:${it.pkg}" }) { entry ->
-                        XmsAppRow(entry, l10n, updatable = entry.pkg in updatePkgs) {
-                            app.push(Screen.XmsAppDetail(entry.pkg, nameOf(entry.name, entry.pkg, l10n)))
+                    val apps = remember(index, q) {
+                        index.apps.filter { entry ->
+                            q.isBlank() ||
+                                entry.pkg.lowercase().contains(q) ||
+                                entry.name.zh.lowercase().contains(q) ||
+                                entry.name.en.lowercase().contains(q)
                         }
                     }
-                }
-
-                else -> {
-                    if (visibleUpdates.isEmpty()) {
-                        // 有更新但被搜索过滤掉了，提示「无结果」；本来就都最新才说「均为最新」
+                    val matchedUpdates = remember(updates, q) {
+                        if (q.isBlank()) {
+                            updates
+                        } else {
+                            updates.filter { update ->
+                                update.entry.pkg.lowercase().contains(q) ||
+                                    update.entry.name.zh.lowercase().contains(q) ||
+                                    update.entry.name.en.lowercase().contains(q)
+                            }
+                        }
+                    }
+                    val listTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+                        GlassSearchOverlayDefaults.BarHeight +
+                        GlassSearchOverlayDefaults.VerticalPadding * 2 + 12.dp
+                    LazyColumn(
+                        state = searchListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = listTop,
+                            bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         item {
-                            EmptyHint(
-                                if (updates.isEmpty()) l10n.strings.xmsNoUpdates else l10n.strings.xmsEmpty,
+                            val summary = when (selectedTab) {
+                                0 -> l10n.strings.totalDevices.fill("count" to devices.size)
+                                1 -> l10n.strings.xmsApps.fill("count" to apps.size)
+                                else -> l10n.strings.xmsApps.fill("count" to matchedUpdates.size)
+                            }
+                            Text(
+                                text = summary,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.padding(start = 4.dp),
                             )
                         }
-                    }
-                    items(visibleUpdates, key = { "update:${it.entry.pkg}" }) { update ->
-                        XmsUpdateRow(app.repo, update, l10n) {
-                            app.push(
-                                Screen.XmsAppDetail(
-                                    update.entry.pkg,
-                                    nameOf(update.entry.name, update.entry.pkg, l10n),
-                                ),
-                            )
+
+                        when (selectedTab) {
+                            0 -> {
+                                if (devices.isEmpty()) item { EmptyHint(l10n.strings.xmsEmpty) }
+                                items(devices, key = { "search-device:${it.device}" }) { entry ->
+                                    XmsDeviceRow(entry, l10n) {
+                                        app.searchExpanded = false
+                                        app.push(
+                                            Screen.XmsDevice(
+                                                entry.device,
+                                                nameOf(entry.name, entry.device, l10n),
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+
+                            1 -> {
+                                if (apps.isEmpty()) item { EmptyHint(l10n.strings.xmsEmpty) }
+                                items(apps, key = { "search-app:${it.pkg}" }) { entry ->
+                                    XmsAppRow(entry, l10n, updatable = entry.pkg in updatePkgs) {
+                                        app.searchExpanded = false
+                                        app.push(
+                                            Screen.XmsAppDetail(
+                                                entry.pkg,
+                                                nameOf(entry.name, entry.pkg, l10n),
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+
+                            else -> {
+                                if (matchedUpdates.isEmpty()) {
+                                    item {
+                                        EmptyHint(
+                                            if (updates.isEmpty()) l10n.strings.xmsNoUpdates
+                                            else l10n.strings.xmsEmpty,
+                                        )
+                                    }
+                                }
+                                items(matchedUpdates, key = { "search-update:${it.entry.pkg}" }) { update ->
+                                    XmsUpdateRow(app.repo, update, l10n) {
+                                        app.searchExpanded = false
+                                        app.push(
+                                            Screen.XmsAppDetail(
+                                                update.entry.pkg,
+                                                nameOf(update.entry.name, update.entry.pkg, l10n),
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -468,7 +564,7 @@ private fun XmsDeviceRow(entry: XmsDeviceEntry, l10n: UiText, onClick: () -> Uni
             }
             Spacer(Modifier.width(8.dp))
             Icon(
-                imageVector = MiuixIcons.Demibold.ChevronForward,
+                imageVector = HubIcons.ChevronForward,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
@@ -529,7 +625,7 @@ private fun XmsAppRow(
             }
             Spacer(Modifier.width(8.dp))
             Icon(
-                imageVector = MiuixIcons.Demibold.ChevronForward,
+                imageVector = HubIcons.ChevronForward,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
@@ -688,9 +784,9 @@ private fun XmsDownloadButton(repo: HubRepository, pkg: String, group: XmsGroup,
     var error by remember(group) { mutableStateOf("") }
 
     Column(horizontalAlignment = Alignment.End) {
-        IconButton(
+        GlassIconButton(
             onClick = {
-                if (loading) return@IconButton
+                if (loading) return@GlassIconButton
                 loading = true
                 error = ""
                 scope.launch {
@@ -708,9 +804,10 @@ private fun XmsDownloadButton(repo: HubRepository, pkg: String, group: XmsGroup,
                     }
                 }
             },
+            size = 40.dp,
         ) {
             Icon(
-                imageVector = MiuixIcons.Demibold.Download,
+                imageVector = HubIcons.Download,
                 contentDescription = l10n.strings.download,
                 modifier = Modifier.size(20.dp),
                 tint = if (loading) {
@@ -771,9 +868,9 @@ private fun XmsUpdateRow(repo: HubRepository, update: XmsUpdate, l10n: UiText, o
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
-                IconButton(
+                GlassIconButton(
                     onClick = {
-                        if (loading) return@IconButton
+                        if (loading) return@GlassIconButton
                         loading = true
                         error = ""
                         scope.launch {
@@ -802,9 +899,10 @@ private fun XmsUpdateRow(repo: HubRepository, update: XmsUpdate, l10n: UiText, o
                             }
                         }
                     },
+                    size = 40.dp,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Demibold.Download,
+                        imageVector = HubIcons.Download,
                         contentDescription = l10n.strings.download,
                         modifier = Modifier.size(20.dp),
                         tint = if (loading) {
@@ -878,7 +976,7 @@ private fun XmsPushCard(
                 }
                 Spacer(Modifier.width(8.dp))
                 Icon(
-                    imageVector = MiuixIcons.Demibold.ChevronForward,
+                    imageVector = HubIcons.ChevronForward,
                     contentDescription = if (expanded) l10n.strings.collapse else l10n.strings.expand,
                     modifier = Modifier.size(16.dp).rotate(if (expanded) -90f else 90f),
                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
