@@ -25,3 +25,4 @@ app/web/.wrangler
 
 # 迁移前的数据库备份（本地临时产物，不入库）
 .backup/
+extracted_20261230_024022

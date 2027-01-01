@@ -65,6 +65,15 @@
 			"problemMatcher": []
 		},
 		{
+			"label": "run-mgcCommunity",
+			"type": "shell",
+			"command": "python3",
+			"args": ["${workspaceFolder}/data/scripts/mgc_community.py"],
+			"group": "build",
+			"presentation": { "reveal": "always", "panel": "new" },
+			"problemMatcher": []
+		},
+		{
 			"label": "run-getCurrentFastboot",
 			"type": "shell",
 			"command": "python3",
@@ -102,6 +111,7 @@
 				"run-xfuFull",
 				"run-mutRss",
 				"run-mgcFastboot",
+				"run-mgcCommunity",
 				"run-getCurrentFastboot",
 				"run-AndroidSecurityPatch",
 				"run-fetchChangelog"
